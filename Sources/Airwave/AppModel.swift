@@ -1,0 +1,154 @@
+import AppKit
+import AirwaveCore
+import Combine
+
+enum ChannelFilter: String, CaseIterable {
+    case all = "All channels", favorites = "Favorites", recent = "Recently watched"
+    var symbol: String {
+        switch self { case .all: "tv"; case .favorites: "star"; case .recent: "clock" }
+    }
+}
+
+@MainActor
+final class AppModel: ObservableObject {
+    static let shared = AppModel()
+    let player = PlaybackController()
+    @Published var address: String
+    @Published private(set) var channels: [Channel] = []
+    @Published private(set) var device: TunerDevice?
+    @Published private(set) var connecting = false
+    @Published private(set) var connectionError: String?
+    @Published private(set) var connectedURL: URL?
+    @Published private(set) var library = ChannelLibrary()
+    @Published var selectedChannel: Channel?
+    @Published var search = ""
+    @Published var filter: ChannelFilter = .all
+    @Published var showingSettings = false
+    @Published var sidebarVisible = true
+    @Published var alwaysOnTop = false { didSet { NSApp.keyWindow?.level = alwaysOnTop ? .floating : .normal } }
+    @Published var isFullScreen = false
+    @Published var searchFocusRequest = UUID()
+    @Published var buffering: Int = 500 {
+        didSet { player.cachingMilliseconds = buffering; UserDefaults.standard.set(buffering, forKey: "buffering") }
+    }
+    let isDemo: Bool
+    private let demoURL: URL?
+    private var loadTask: Task<Void, Never>?
+    private var connectionID = UUID()
+    private var playerObservation: AnyCancellable?
+    private var didRestore = false
+
+    init() {
+        let args = ProcessInfo.processInfo.arguments
+        isDemo = args.contains("--demo") || args.contains("--playback-check")
+        if let i = args.firstIndex(of: "--sample"), args.indices.contains(i + 1) {
+            demoURL = URL(fileURLWithPath: args[i + 1])
+        } else { demoURL = nil }
+        address = UserDefaults.standard.string(forKey: "tunerAddress") ?? "192.168.1.140"
+        let storedBuffer = UserDefaults.standard.integer(forKey: "buffering")
+        buffering = [250, 500, 1000, 1500].contains(storedBuffer) ? storedBuffer : 500
+        player.cachingMilliseconds = buffering
+        playerObservation = player.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        player.onStarted = { [weak self] in
+            guard let self, let channel = self.selectedChannel else { return }
+            self.library.didPlay(channel); self.persistLibrary()
+        }
+        if isDemo {
+            let sample = demoURL ?? URL(fileURLWithPath: "/tmp/airwave-preview-not-loaded.ts")
+            let entries = [("2.1", "KTVU FOX 2"), ("4.1", "KRON 4"), ("5.1", "KPIX CBS"), ("7.1", "KGO ABC 7"), ("9.1", "KQED"), ("11.1", "NBC Bay Area"), ("20.1", "KOFY TV"), ("44.1", "KBCW")]
+            channels = entries.map { Channel(number: $0.0, name: $0.1, streamURL: sample, isHD: true) }
+            library.toggleFavorite(channels[0]); library.toggleFavorite(channels[4])
+            device = TunerDevice(name: "Preview", model: "Local sample")
+        }
+    }
+
+    var visibleChannels: [Channel] {
+        let source: [Channel]
+        switch filter {
+        case .all: source = channels
+        case .favorites: source = channels.filter { library.isFavorite($0) }
+        case .recent: source = library.recentChannels(from: channels)
+        }
+        return source.filter { $0.matches(search) }
+    }
+
+    var favoriteChannels: [Channel] { channels.filter { library.isFavorite($0) } }
+    var connected: Bool { connectedURL != nil && connectionError == nil }
+    var connectionLabel: String {
+        if isDemo { return "Local preview" }
+        if connecting { return "Connecting…" }
+        if connectionError != nil { return "Connection failed" }
+        return connected ? "Tuner connected" : "Ready to connect"
+    }
+
+    func connect() {
+        guard !isDemo else { return }
+        let base: URL
+        do { base = try TunerClient.baseURL(for: address) }
+        catch { connectionError = error.localizedDescription; return }
+        loadTask?.cancel()
+        let id = UUID(); connectionID = id; connecting = true; connectionError = nil
+        if connectedURL != nil && connectedURL != base {
+            player.stop(); selectedChannel = nil; channels = []; device = nil; didRestore = false
+        }
+        loadTask = Task { [weak self] in
+            do {
+                let result = try await TunerClient().load(from: base)
+                guard !Task.isCancelled, let self, self.connectionID == id else { return }
+                self.connectedURL = base; self.device = result.device; self.channels = result.channels
+                self.connecting = false; self.address = base.absoluteString
+                UserDefaults.standard.set(base.absoluteString, forKey: "tunerAddress")
+                self.restoreLibrary()
+                self.showingSettings = false
+            } catch {
+                guard !Task.isCancelled, let self, self.connectionID == id else { return }
+                self.connecting = false
+                if let error = error as? URLError, [.notConnectedToInternet, .cannotConnectToHost, .cannotFindHost, .timedOut].contains(error.code) {
+                    self.connectionError = "Can't reach your tuner. Check that your Mac and HDHomeRun are on the same network, then try again."
+                } else { self.connectionError = error.localizedDescription }
+            }
+        }
+    }
+
+    func refresh() {
+        guard !isDemo else { return }
+        if let connectedURL { address = connectedURL.absoluteString }
+        connect()
+    }
+
+    func watch(_ channel: Channel) {
+        guard !channel.isProtected else { return }
+        guard !isDemo || demoURL != nil else { return }
+        selectedChannel = channel
+        player.play(channel.streamURL)
+    }
+
+    func toggleFavorite(_ channel: Channel) { library.toggleFavorite(channel); persistLibrary() }
+
+    func changeChannel(_ offset: Int) {
+        let playable = channels.filter { !$0.isProtected }
+        guard !playable.isEmpty else { return }
+        let current = playable.firstIndex { $0.id == selectedChannel?.id } ?? (offset > 0 ? -1 : 0)
+        watch(playable[(current + offset + playable.count) % playable.count])
+    }
+
+    func toggleFullScreen() { NSApp.keyWindow?.toggleFullScreen(nil) }
+
+    func stop() { player.stop() }
+
+    func clearRecent() {
+        library.clearRecent()
+        persistLibrary()
+    }
+
+    private var libraryKey: String { "library.\(connectedURL?.absoluteString ?? "preview")" }
+    private func restoreLibrary() {
+        guard !didRestore else { return }
+        library = UserDefaults.standard.data(forKey: libraryKey).flatMap { try? JSONDecoder().decode(ChannelLibrary.self, from: $0) } ?? ChannelLibrary()
+        didRestore = true
+    }
+    private func persistLibrary() {
+        guard !isDemo, let data = try? JSONEncoder().encode(library) else { return }
+        UserDefaults.standard.set(data, forKey: libraryKey)
+    }
+}

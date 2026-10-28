@@ -1,0 +1,231 @@
+import SwiftUI
+import AirwaveCore
+
+struct ContentView: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if model.sidebarVisible && !model.isFullScreen { Sidebar(model: model) }
+            VStack(spacing: 0) {
+                if !model.isFullScreen { header }
+                VStack(spacing: 0) {
+                    playerPanel
+                    if !model.isFullScreen {
+                        quickTune.padding(.top, 23)
+                        bottomBar.padding(.top, 20)
+                    }
+                }.padding(model.isFullScreen ? 0 : 28).padding(.top, model.isFullScreen ? 0 : 1)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.background).foregroundStyle(.white)
+            .preferredColorScheme(.dark).ignoresSafeArea(.container)
+            .frame(minWidth: 920, minHeight: 650)
+            .sheet(isPresented: $model.showingSettings) { SettingsView(model: model) }
+            .background(WindowReader(model: model))
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 8) {
+                    Text("LIVE TELEVISION").font(.system(size: 9, weight: .semibold)).tracking(2).foregroundStyle(Theme.muted)
+                    if model.isDemo { StatusPill(text: "PREVIEW", color: Theme.muted) }
+                }
+                Text("A little more live.").font(.system(size: 26, weight: .medium)).tracking(-0.9)
+            }
+            Spacer()
+            if model.connecting { ProgressView().controlSize(.small).padding(.trailing, 5) }
+            if !model.channels.isEmpty && !model.isDemo {
+                IconButton(symbol: "arrow.clockwise", help: "Refresh channels (⌘R)") { model.refresh() }.disabled(model.connecting)
+            }
+            IconButton(symbol: "sidebar.left", help: "Toggle channels (⌘0)", active: !model.sidebarVisible) {
+                withAnimation(.easeInOut(duration: 0.2)) { model.sidebarVisible.toggle() }
+            }
+            IconButton(symbol: "pin", help: "Keep window on top", active: model.alwaysOnTop) { model.alwaysOnTop.toggle() }
+            IconButton(symbol: "arrow.up.left.and.arrow.down.right", help: "Enter full screen (F)") { model.toggleFullScreen() }
+        }.padding(.horizontal, 30).padding(.top, 48).padding(.bottom, 23)
+    }
+
+    private var playerPanel: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                Color.black
+                VideoView(surface: model.player.videoView)
+                if model.selectedChannel == nil || model.player.state == .stopped {
+                    welcome
+                } else {
+                    playbackOverlay
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { model.toggleFullScreen() }
+            if model.selectedChannel != nil { PlayerControls(model: model) }
+        }
+        .background(Color.black)
+        .clipShape(RoundedRectangle(cornerRadius: model.isFullScreen ? 0 : 16))
+        .overlay { RoundedRectangle(cornerRadius: model.isFullScreen ? 0 : 16).strokeBorder(Theme.line) }
+    }
+
+    private var welcome: some View {
+        ZStack {
+            WelcomeBackdrop()
+            VStack(spacing: 0) {
+                ZStack {
+                    Circle().strokeBorder(Theme.accent.opacity(0.1), lineWidth: 1).frame(width: 88, height: 88)
+                    Image(systemName: "antenna.radiowaves.left.and.right")
+                        .font(.system(size: 31, weight: .ultraLight)).foregroundStyle(Theme.accent)
+                }.padding(.bottom, 24)
+                Text(model.channels.isEmpty ? "Good TV. Great company." : "Your next channel awaits.")
+                    .font(.system(size: 29, weight: .medium)).tracking(-1.0)
+                Text(model.channels.isEmpty ? "Your HDHomeRun, with a fresh point of view." : "Choose something to watch. Make yourself at home.")
+                    .font(.system(size: 12)).foregroundStyle(Theme.muted).padding(.top, 11)
+                if model.channels.isEmpty { connectionForm.padding(.top, 28) }
+                else if model.player.state == .stopped, let channel = model.selectedChannel {
+                    Button { model.watch(channel) } label: { Label("Watch \(channel.name)", systemImage: "play.fill") }
+                        .buttonStyle(AccentButtonStyle()).padding(.top, 28)
+                } else {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.left")
+                        Text("Pick a channel from the sidebar")
+                    }.font(.system(size: 11)).foregroundStyle(Theme.accent.opacity(0.7)).padding(.top, 28)
+                }
+            }.padding(30).frame(maxWidth: 650)
+        }
+    }
+
+    private var connectionForm: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                HStack(spacing: 9) {
+                    Image(systemName: "network").foregroundStyle(Theme.muted)
+                    TextField("Tuner address", text: $model.address).textFieldStyle(.plain)
+                        .font(.system(size: 12, design: .monospaced)).accessibilityLabel("Tuner IP address or hostname")
+                        .onSubmit { model.connect() }
+                }.padding(12).background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
+                    .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.line) }
+                Button { model.connect() } label: {
+                    HStack(spacing: 6) {
+                        Text(model.connecting ? "Connecting…" : "Connect tuner")
+                        if !model.connecting { Image(systemName: "arrow.right") }
+                    }
+                }.buttonStyle(AccentButtonStyle()).disabled(model.connecting)
+            }.frame(maxWidth: 405)
+            if let error = model.connectionError {
+                Label(error, systemImage: "exclamationmark.circle")
+                    .font(.system(size: 11)).foregroundStyle(Color(hex: 0xF3BC9B)).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 420)
+            }
+            if let error = model.player.engineError {
+                Text("Playback engine unavailable. Choose VLC in Settings.").font(.system(size: 11)).foregroundStyle(Theme.muted).help(error)
+                Button("Open Settings") { model.showingSettings = true }.buttonStyle(.plain).foregroundStyle(Theme.accent)
+            }
+        }
+    }
+
+    @ViewBuilder private var playbackOverlay: some View {
+        switch model.player.state {
+        case .opening:
+            VStack(spacing: 18) {
+                ProgressView().controlSize(.large).tint(Theme.accent)
+                Text("Tuning \(model.selectedChannel?.name ?? "channel")…").font(.system(size: 13)).foregroundStyle(Theme.muted)
+            }.padding(30).background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 14))
+        case .failed(let message):
+            VStack(spacing: 15) {
+                Image(systemName: "antenna.radiowaves.left.and.right.slash").font(.system(size: 27, weight: .light)).foregroundStyle(Theme.muted)
+                Text("Let's reconnect.").font(.system(size: 23, weight: .medium)).tracking(-0.5)
+                Text(message).font(.system(size: 12)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).lineSpacing(4).frame(maxWidth: 340)
+                Button { model.player.retry() } label: { Label("Try again", systemImage: "arrow.clockwise") }.buttonStyle(AccentButtonStyle())
+            }.padding(35).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.background.opacity(0.97))
+        case .paused:
+            Button { model.player.togglePause() } label: {
+                Image(systemName: "play.fill").font(.system(size: 26)).foregroundStyle(.white)
+                    .frame(width: 78, height: 78).background(.black.opacity(0.6), in: Circle())
+            }.buttonStyle(.plain).accessibilityLabel("Resume playback")
+        default: EmptyView()
+        }
+    }
+
+    private var quickTune: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("THE USUALS").font(.system(size: 9, weight: .semibold)).tracking(1.6).foregroundStyle(Theme.muted)
+                Spacer()
+                if !model.favoriteChannels.isEmpty {
+                    Button { model.filter = .favorites; model.sidebarVisible = true } label: {
+                        HStack(spacing: 5) { Text("All favorites"); Image(systemName: "arrow.up.right").font(.system(size: 9)) }
+                    }.font(.system(size: 10)).foregroundStyle(Theme.muted).buttonStyle(.plain)
+                }
+            }
+            if model.favoriteChannels.isEmpty {
+                HStack(spacing: 12) {
+                    Image(systemName: "star").font(.system(size: 16, weight: .light)).foregroundStyle(Theme.accent.opacity(0.65))
+                    Text("Your favorites, one click away.").font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.7))
+                    Spacer()
+                    Text("Star a channel to pin it here").font(.system(size: 10)).foregroundStyle(Theme.muted)
+                }.padding(18).frame(height: 67).background(Color.white.opacity(0.025), in: RoundedRectangle(cornerRadius: 10))
+            } else {
+                HStack(spacing: 10) {
+                    ForEach(Array(model.favoriteChannels.prefix(4))) { channel in
+                        QuickChannel(channel: channel, selected: model.selectedChannel?.id == channel.id) { model.watch(channel) }
+                    }
+                }.frame(height: 67)
+            }
+        }
+    }
+
+    private var bottomBar: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 11))
+            Text(model.isDemo ? "Preview · no tuner connection" : model.connected ? "\(model.channels.count) channels · \(model.device?.name ?? "HDHomeRun")" : "Live TV, right at home.")
+                .font(.system(size: 10))
+            Spacer()
+            Text("SPACE  Play / pause     ↑ ↓  Channels     F  Full screen").font(.system(size: 9, design: .monospaced))
+        }.foregroundStyle(Theme.muted.opacity(0.7))
+    }
+}
+
+private struct QuickChannel: View {
+    let channel: Channel
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovered = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 11) {
+                Text(channel.number).font(.system(size: 19, weight: .medium, design: .rounded)).tracking(-0.7).foregroundStyle(Theme.accent)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(channel.name).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                    Text(channel.isProtected ? "Protected" : selected ? "Selected" : "Watch live").font(.system(size: 9)).foregroundStyle(Theme.muted)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: selected ? "waveform" : "play.fill").font(.system(size: 10)).foregroundStyle(selected ? Theme.accent : Theme.muted)
+            }.padding(.horizontal, 16).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.white.opacity(hovered ? 0.065 : 0.035), in: RoundedRectangle(cornerRadius: 10))
+                .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(selected ? Theme.accent.opacity(0.25) : Theme.line) }
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(channel.isProtected).onHover { hovered = $0 }
+    }
+}
+
+private struct WelcomeBackdrop: View {
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                Color(hex: 0x101817)
+                RadialGradient(colors: [Color(hex: 0x21382E).opacity(0.7), Color(hex: 0x0D1112)], center: .init(x: 0.5, y: 0.4), startRadius: 5, endRadius: geometry.size.width * 0.65)
+                ForEach(0..<5) { index in
+                    Circle().strokeBorder(Theme.accent.opacity(0.018 + Double(4 - index) * 0.004), lineWidth: 1)
+                        .frame(width: CGFloat(260 + index * 150), height: CGFloat(260 + index * 150))
+                }
+            }.frame(width: geometry.size.width, height: geometry.size.height).clipped()
+        }.accessibilityHidden(true)
+    }
+}
+
+struct VideoView: NSViewRepresentable {
+    let surface: VideoSurface
+    func makeNSView(context: Context) -> VideoSurface { surface }
+    func updateNSView(_ nsView: VideoSurface, context: Context) {}
+}

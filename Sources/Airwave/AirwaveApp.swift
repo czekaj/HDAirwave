@@ -1,0 +1,119 @@
+import AppKit
+import SwiftUI
+
+@main
+struct AirwaveApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @StateObject private var model = AppModel.shared
+
+    var body: some Scene {
+        Window("Airwave", id: "main") {
+            ContentView(model: model)
+        }
+        .defaultSize(width: 1280, height: 820)
+        .windowStyle(.hiddenTitleBar)
+        .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { model.showingSettings = true }.keyboardShortcut(",")
+            }
+            CommandMenu("Playback") {
+                Button("Play / Pause") { model.player.togglePause() }
+                Button("Stop") { model.stop() }.keyboardShortcut(".")
+                Divider()
+                Button("Next Channel") { model.changeChannel(1) }.keyboardShortcut(.downArrow, modifiers: [.command])
+                Button("Previous Channel") { model.changeChannel(-1) }.keyboardShortcut(.upArrow, modifiers: [.command])
+                Button("Mute") { model.player.muted.toggle() }
+                Divider()
+                Button("Full Screen") { model.toggleFullScreen() }
+                Toggle("Keep on Top", isOn: $model.alwaysOnTop)
+            }
+            CommandMenu("Channels") {
+                Button("Find Channel") {
+                    model.sidebarVisible = true; model.searchFocusRequest = UUID()
+                }.keyboardShortcut("f")
+                Button("Show / Hide Channels") { model.sidebarVisible.toggle() }.keyboardShortcut("0")
+                Button("Refresh Channels") { model.refresh() }.keyboardShortcut("r").disabled(model.connecting)
+                Divider()
+                ForEach(ChannelFilter.allCases, id: \.self) { filter in
+                    Button(filter.rawValue) { model.filter = filter; model.sidebarVisible = true }
+                }
+            }
+            CommandGroup(replacing: .help) {
+                Button("Keyboard Shortcuts") { delegate.showShortcuts() }
+            }
+        }
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var keyboardMonitor: Any?
+    private var playbackCheck: PlaybackCheck?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        keyboardMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+                  !(NSApp.keyWindow?.firstResponder is NSTextView),
+                  !AppModel.shared.showingSettings else { return event }
+            switch event.keyCode {
+            case 125: AppModel.shared.changeChannel(1); return nil
+            case 126: AppModel.shared.changeChannel(-1); return nil
+            default:
+                switch event.charactersIgnoringModifiers?.lowercased() {
+                case " ": AppModel.shared.player.togglePause(); return nil
+                case "m": AppModel.shared.player.muted.toggle(); return nil
+                case "f": AppModel.shared.toggleFullScreen(); return nil
+                default: return event
+                }
+            }
+        }
+        if ProcessInfo.processInfo.arguments.contains("--playback-check") {
+            playbackCheck = PlaybackCheck(model: .shared)
+            playbackCheck?.start()
+        }
+    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        AppModel.shared.player.shutdown { sender.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
+    func showShortcuts() {
+        let alert = NSAlert()
+        alert.messageText = "Your remote, on the keyboard."
+        alert.informativeText = "Space   Play / pause\n↑ / ↓   Previous / next channel\nM   Mute\nF   Full screen\n⌘F   Find a channel\n⌘0   Show / hide channels\n⌘R   Refresh channels\n⌘.   Stop and release tuner\n⌘,   Settings"
+        alert.addButton(withTitle: "Got it"); alert.runModal()
+    }
+}
+
+struct WindowReader: NSViewRepresentable {
+    let model: AppModel
+    func makeNSView(context: Context) -> WindowProbe { WindowProbe(model: model) }
+    func updateNSView(_ nsView: WindowProbe, context: Context) {}
+}
+
+final class WindowProbe: NSView {
+    let model: AppModel
+    private var observers: [NSObjectProtocol] = []
+    init(model: AppModel) { self.model = model; super.init(frame: .zero) }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let window else { return }
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = NSColor(Theme.background)
+        window.isMovableByWindowBackground = true
+        window.collectionBehavior.insert(.fullScreenPrimary)
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        observers = [
+            NotificationCenter.default.addObserver(forName: NSWindow.didEnterFullScreenNotification, object: window, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.model.isFullScreen = true }
+            },
+            NotificationCenter.default.addObserver(forName: NSWindow.didExitFullScreenNotification, object: window, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.model.isFullScreen = false }
+            }
+        ]
+    }
+    deinit { for observer in observers { NotificationCenter.default.removeObserver(observer) } }
+}
