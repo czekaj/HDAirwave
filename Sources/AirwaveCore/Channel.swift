@@ -7,15 +7,17 @@ public struct Channel: Codable, Identifiable, Equatable, Sendable {
     public let isHD: Bool
     public let isProtected: Bool
     public let tunerFavorite: Bool
+    public let logoURL: URL?
     public var id: String { number }
 
     public init(number: String, name: String, streamURL: URL, isHD: Bool = false,
-                isProtected: Bool = false, tunerFavorite: Bool = false) {
+                isProtected: Bool = false, tunerFavorite: Bool = false, logoURL: URL? = nil) {
         self.number = number; self.name = name; self.streamURL = streamURL
         self.isHD = isHD; self.isProtected = isProtected; self.tunerFavorite = tunerFavorite
+        self.logoURL = logoURL
     }
 
-    enum CodingKeys: String, CodingKey { case number = "GuideNumber", name = "GuideName", streamURL = "URL", hd = "HD", drm = "DRM", favorite = "Favorite", tags = "Tags" }
+    enum CodingKeys: String, CodingKey { case number = "GuideNumber", name = "GuideName", streamURL = "URL", hd = "HD", drm = "DRM", favorite = "Favorite", tags = "Tags", logo = "ImageURL" }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -31,6 +33,7 @@ public struct Channel: Codable, Identifiable, Equatable, Sendable {
         isHD = flag(.hd)
         isProtected = flag(.drm) || tags.contains("drm")
         tunerFavorite = flag(.favorite) || tags.contains("favorite")
+        logoURL = try? c.decode(URL.self, forKey: .logo)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -38,6 +41,7 @@ public struct Channel: Codable, Identifiable, Equatable, Sendable {
         try c.encode(number, forKey: .number); try c.encode(name, forKey: .name)
         try c.encode(streamURL, forKey: .streamURL); try c.encode(isHD, forKey: .hd)
         try c.encode(isProtected, forKey: .drm); try c.encode(tunerFavorite, forKey: .favorite)
+        try c.encodeIfPresent(logoURL, forKey: .logo)
     }
 
     public func matches(_ query: String) -> Bool {
@@ -54,10 +58,12 @@ public struct TunerDevice: Decodable, Equatable, Sendable {
     public let model: String?
     public let firmware: String?
     public let tunerCount: Int?
+    public let deviceAuth: String?
     enum CodingKeys: String, CodingKey {
-        case name = "FriendlyName", model = "ModelNumber", firmware = "FirmwareVersion", tunerCount = "TunerCount"
+        case name = "FriendlyName", model = "ModelNumber", firmware = "FirmwareVersion", tunerCount = "TunerCount", deviceAuth = "DeviceAuth"
     }
-    public init(name: String, model: String? = nil, firmware: String? = nil, tunerCount: Int? = nil) {
+    public init(name: String, model: String? = nil, firmware: String? = nil, tunerCount: Int? = nil, deviceAuth: String? = nil) {
         self.name = name; self.model = model; self.firmware = firmware; self.tunerCount = tunerCount
+        self.deviceAuth = deviceAuth
     }
 }

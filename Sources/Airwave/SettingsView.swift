@@ -36,6 +36,31 @@ struct SettingsView: View {
                 }
             }
             Divider().overlay(Theme.line)
+            VStack(alignment: .leading, spacing: 12) {
+                sectionLabel("PROGRAM GUIDE & LOGOS")
+                Toggle("HDHomeRun guide", isOn: Binding(get: { model.guide.enabled }, set: { model.guide.enabled = $0 }))
+                    .font(.system(size: 12)).tint(Theme.accent)
+                Text("Listings and channel logos are provided by SiliconDust using your HDHomeRun's device token.")
+                    .font(.system(size: 11)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    if model.guide.loading {
+                        ProgressView().controlSize(.small)
+                        Text("Loading listings…").font(.system(size: 11)).foregroundStyle(Theme.muted)
+                    } else if let guide = model.guide.guide {
+                        Text("\(guide.channels.count) guide channels · updated \(guide.loadedAt.formatted(date: .omitted, time: .shortened))")
+                            .font(.system(size: 11)).foregroundStyle(Theme.accent)
+                    } else {
+                        Text("Loads when your tuner connects.").font(.system(size: 11)).foregroundStyle(Theme.muted)
+                    }
+                    Spacer()
+                    Button("Refresh guide") { model.guide.refresh() }.font(.system(size: 11))
+                        .disabled(!model.connected || !model.guide.enabled || model.guide.loading)
+                }
+                if let error = model.guide.error {
+                    Text(error).font(.system(size: 11)).foregroundStyle(Color(hex: 0xF3BC9B)).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Divider().overlay(Theme.line)
             VStack(alignment: .leading, spacing: 14) {
                 sectionLabel("PLAYBACK")
                 HStack {
@@ -72,7 +97,7 @@ struct SettingsView: View {
                 Button("Clear recent channels") { model.clearRecent() }.font(.system(size: 11))
             }
             HStack {
-                Text("AIRWAVE  /  1.0").font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(1).foregroundStyle(Theme.muted)
+                Text("AIRWAVE  /  1.1").font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(1).foregroundStyle(Theme.muted)
                 Spacer()
                 Text("Built for the lean-back moments.").font(.system(size: 10)).foregroundStyle(Theme.muted)
             }.padding(.top, 7)

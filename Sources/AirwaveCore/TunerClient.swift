@@ -20,7 +20,7 @@ public struct TunerLineup: Sendable {
 
 public struct TunerClient: Sendable {
     let session: URLSession
-    public init(session: URLSession = .shared) { self.session = session }
+    public init(session: URLSession? = nil) { self.session = session ?? URLSession(configuration: .ephemeral) }
 
     public static func baseURL(for address: String) throws -> URL {
         let input = address.trimmingCharacters(in: .whitespacesAndNewlines)

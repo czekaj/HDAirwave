@@ -3,6 +3,7 @@ import AirwaveCore
 
 struct ContentView: View {
     @ObservedObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         HStack(spacing: 0) {
@@ -10,8 +11,10 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 if !model.isFullScreen { header }
                 VStack(spacing: 0) {
-                    playerPanel
-                    if !model.isFullScreen {
+                    if model.showingGuide && !model.isFullScreen {
+                        GuideView(model: model)
+                    } else { playerPanel }
+                    if !model.isFullScreen && !model.showingGuide {
                         quickTune.padding(.top, 23)
                         bottomBar.padding(.top, 20)
                     }
@@ -23,36 +26,25 @@ struct ContentView: View {
             .frame(minWidth: 920, minHeight: 650)
             .sheet(isPresented: $model.showingSettings) { SettingsView(model: model) }
             .background(WindowReader(model: model))
+            .onAppear { model.openMainWindow = { openWindow(id: "main") } }
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 8) {
-                    Text("LIVE TELEVISION").font(.system(size: 9, weight: .semibold)).tracking(2).foregroundStyle(Theme.muted)
-                    if model.isDemo { StatusPill(text: "PREVIEW", color: Theme.muted) }
-                }
-                Text("A little more live.").font(.system(size: 26, weight: .medium)).tracking(-0.9)
-            }
-            Spacer()
-            if model.connecting { ProgressView().controlSize(.small).padding(.trailing, 5) }
-            if !model.channels.isEmpty && !model.isDemo {
-                IconButton(symbol: "arrow.clockwise", help: "Refresh channels (⌘R)") { model.refresh() }.disabled(model.connecting)
-            }
-            IconButton(symbol: "sidebar.left", help: "Toggle channels (⌘0)", active: !model.sidebarVisible) {
-                withAnimation(.easeInOut(duration: 0.2)) { model.sidebarVisible.toggle() }
-            }
-            IconButton(symbol: "pin", help: "Keep window on top", active: model.alwaysOnTop) { model.alwaysOnTop.toggle() }
-            IconButton(symbol: "arrow.up.left.and.arrow.down.right", help: "Enter full screen (F)") { model.toggleFullScreen() }
-        }.padding(.horizontal, 30).padding(.top, 48).padding(.bottom, 23)
+        NowPlayingHeader(model: model).padding(.horizontal, 30).padding(.top, 43).padding(.bottom, 22)
     }
 
     private var playerPanel: some View {
         VStack(spacing: 0) {
             ZStack {
                 Color.black
-                VideoView(surface: model.player.videoView)
-                if model.selectedChannel == nil || model.player.state == .stopped {
+                VideoView(surface: model.player.videoView, active: !model.miniPlayerVisible)
+                if model.miniPlayerVisible {
+                    VStack(spacing: 16) {
+                        Image(systemName: "pip").font(.system(size: 34, weight: .light)).foregroundStyle(Theme.accent)
+                        Text("Playing in the mini-player").font(.system(size: 20, weight: .medium))
+                        Button("Bring video back") { model.miniPlayer.restore() }.buttonStyle(AccentButtonStyle())
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.background)
+                } else if model.selectedChannel == nil || model.player.state == .stopped {
                     welcome
                 } else {
                     playbackOverlay
@@ -168,7 +160,7 @@ struct ContentView: View {
             } else {
                 HStack(spacing: 10) {
                     ForEach(Array(model.favoriteChannels.prefix(4))) { channel in
-                        QuickChannel(channel: channel, selected: model.selectedChannel?.id == channel.id) { model.watch(channel) }
+                        QuickChannel(channel: channel, logoURL: model.guide.logoURL(channel), selected: model.selectedChannel?.id == channel.id) { model.watch(channel) }
                     }
                 }.frame(height: 67)
             }
@@ -188,13 +180,14 @@ struct ContentView: View {
 
 private struct QuickChannel: View {
     let channel: Channel
+    let logoURL: URL?
     let selected: Bool
     let action: () -> Void
     @State private var hovered = false
     var body: some View {
         Button(action: action) {
             HStack(spacing: 11) {
-                Text(channel.number).font(.system(size: 19, weight: .medium, design: .rounded)).tracking(-0.7).foregroundStyle(Theme.accent)
+                ChannelLogo(channel: channel, url: logoURL, size: 34)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(channel.name).font(.system(size: 11, weight: .medium)).lineLimit(1)
                     Text(channel.isProtected ? "Protected" : selected ? "Selected" : "Watch live").font(.system(size: 9)).foregroundStyle(Theme.muted)
@@ -226,6 +219,21 @@ private struct WelcomeBackdrop: View {
 
 struct VideoView: NSViewRepresentable {
     let surface: VideoSurface
-    func makeNSView(context: Context) -> VideoSurface { surface }
-    func updateNSView(_ nsView: VideoSurface, context: Context) {}
+    var active = true
+    func makeNSView(context: Context) -> VideoHost { VideoHost() }
+    func updateNSView(_ nsView: VideoHost, context: Context) { nsView.update(surface: surface, active: active) }
+    static func dismantleNSView(_ nsView: VideoHost, coordinator: ()) { nsView.detach() }
+}
+
+final class VideoHost: NSView {
+    private weak var surface: VideoSurface?
+    func update(surface: VideoSurface, active: Bool) {
+        self.surface = surface
+        if active {
+            if surface.superview !== self { surface.removeFromSuperview(); addSubview(surface) }
+            surface.frame = bounds
+        } else { detach() }
+    }
+    func detach() { if surface?.superview === self { surface?.removeFromSuperview() } }
+    override func layout() { super.layout(); if surface?.superview === self { surface?.frame = bounds } }
 }

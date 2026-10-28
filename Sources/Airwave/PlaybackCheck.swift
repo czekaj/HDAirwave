@@ -39,17 +39,30 @@ final class PlaybackCheck {
         case 3:
             guard player.state == .playing, player.elapsed > initialTime + 500 else { return }
             report["resumed"] = true
-            model.changeChannel(1); stage = 4
+            initialTime = player.elapsed
+            model.miniPlayer.show(); stage = 4
         case 4:
+            guard model.miniPlayerVisible, player.videoView.window === model.miniPlayer.window,
+                  player.elapsed > initialTime + 500 else { return }
+            guard model.miniPlayer.window?.level == .floating else { finish(error: "Mini player is not floating"); return }
+            report["floatingMiniPlayer"] = true
+            model.miniPlayer.restore(); stage = 5
+        case 5:
+            guard !model.miniPlayerVisible, player.videoView.window === model.mainWindow,
+                  player.elapsed > initialTime + 1000 else { return }
+            report["restoredWithoutRetuning"] = true
+            report["guidePrograms"] = model.guide.guide?.channels.first?.programs.count ?? 0
+            model.changeChannel(1); stage = 6
+        case 6:
             guard player.state == .playing, player.elapsed > 500 else { return }
             report["channelSwitch"] = model.selectedChannel?.number
             player.muted = true; player.volume = 30
-            stage = 5
-        case 5:
+            stage = 7
+        case 7:
             guard player.engineVolume == 30, player.engineMuted else { return }
             report["muteAndVolume"] = true
-            model.stop(); stage = 6
-        case 6:
+            model.stop(); stage = 8
+        case 8:
             guard player.state == .stopped else { return }
             report["stopped"] = true; finish(error: nil)
         default: break

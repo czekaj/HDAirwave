@@ -79,6 +79,7 @@ struct Sidebar: View {
                         ChannelRow(channel: channel, selected: model.selectedChannel?.id == channel.id,
                                    playing: model.player.state == .playing,
                                    favorite: model.library.isFavorite(channel),
+                                   logoURL: model.guide.logoURL(channel), program: model.guide.nowAndNext(channel, at: Date()).now,
                                    watch: { model.watch(channel) }, favoriteAction: { model.toggleFavorite(channel) })
                             .id(channel.id)
                     }
@@ -129,6 +130,8 @@ struct ChannelRow: View {
     let selected: Bool
     let playing: Bool
     let favorite: Bool
+    let logoURL: URL?
+    let program: GuideProgram?
     let watch: () -> Void
     let favoriteAction: () -> Void
     @State private var hovered = false
@@ -137,15 +140,14 @@ struct ChannelRow: View {
         HStack(spacing: 10) {
             Button(action: watch) {
                 HStack(spacing: 11) {
-                    Text(channel.number).font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(selected ? Theme.accent : Color.white.opacity(0.75))
-                        .frame(width: 42, height: 39)
-                        .background(selected ? Theme.accent.opacity(0.10) : Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
+                    ChannelLogo(channel: channel, url: logoURL, size: 39)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(channel.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
                             .foregroundStyle(selected ? Color.white : Color.white.opacity(0.80))
                         HStack(spacing: 5) {
-                            if selected && playing {
+                            if let program {
+                                Text(program.title).lineLimit(1)
+                            } else if selected && playing {
                                 Image(systemName: "waveform").foregroundStyle(Theme.accent)
                                 Text("Watching now").foregroundStyle(Theme.accent)
                             } else if channel.isProtected {

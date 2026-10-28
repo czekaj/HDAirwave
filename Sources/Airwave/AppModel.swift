@@ -13,6 +13,14 @@ enum ChannelFilter: String, CaseIterable {
 final class AppModel: ObservableObject {
     static let shared = AppModel()
     let player = PlaybackController()
+    let guide: GuideController
+    lazy var miniPlayer = MiniPlayerWindowController(model: self)
+    weak var mainWindow: NSWindow?
+    var openMainWindow: (() -> Void)?
+    @Published var miniPlayerVisible = false
+    @Published var showingGuide = false {
+        didSet { if showingGuide && player.state.isActive { miniPlayer.show(activate: false) } }
+    }
     @Published var address: String
     @Published private(set) var channels: [Channel] = []
     @Published private(set) var device: TunerDevice?
@@ -25,7 +33,7 @@ final class AppModel: ObservableObject {
     @Published var filter: ChannelFilter = .all
     @Published var showingSettings = false
     @Published var sidebarVisible = true
-    @Published var alwaysOnTop = false { didSet { NSApp.keyWindow?.level = alwaysOnTop ? .floating : .normal } }
+    @Published var alwaysOnTop = false { didSet { mainWindow?.level = alwaysOnTop ? .floating : .normal } }
     @Published var isFullScreen = false
     @Published var searchFocusRequest = UUID()
     @Published var buffering: Int = 500 {
@@ -33,14 +41,20 @@ final class AppModel: ObservableObject {
     }
     let isDemo: Bool
     private let demoURL: URL?
+    private let streamDuration: Int?
     private var loadTask: Task<Void, Never>?
     private var connectionID = UUID()
     private var playerObservation: AnyCancellable?
+    private var guideObservation: AnyCancellable?
     private var didRestore = false
 
     init() {
         let args = ProcessInfo.processInfo.arguments
         isDemo = args.contains("--demo") || args.contains("--playback-check")
+        guide = GuideController(isPreview: args.contains("--demo") || args.contains("--playback-check"))
+        if let index = args.firstIndex(of: "--stream-duration"), args.indices.contains(index + 1),
+           let seconds = Int(args[index + 1]), (1...60).contains(seconds) { streamDuration = seconds }
+        else { streamDuration = nil }
         if let i = args.firstIndex(of: "--sample"), args.indices.contains(i + 1) {
             demoURL = URL(fileURLWithPath: args[i + 1])
         } else { demoURL = nil }
@@ -49,6 +63,7 @@ final class AppModel: ObservableObject {
         buffering = [250, 500, 1000, 1500].contains(storedBuffer) ? storedBuffer : 500
         player.cachingMilliseconds = buffering
         playerObservation = player.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        guideObservation = guide.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         player.onStarted = { [weak self] in
             guard let self, let channel = self.selectedChannel else { return }
             self.library.didPlay(channel); self.persistLibrary()
@@ -59,6 +74,7 @@ final class AppModel: ObservableObject {
             channels = entries.map { Channel(number: $0.0, name: $0.1, streamURL: sample, isHD: true) }
             library.toggleFavorite(channels[0]); library.toggleFavorite(channels[4])
             device = TunerDevice(name: "Preview", model: "Local sample")
+            guide.loadPreview(channels: channels)
         }
     }
 
@@ -99,6 +115,7 @@ final class AppModel: ObservableObject {
                 self.connecting = false; self.address = base.absoluteString
                 UserDefaults.standard.set(base.absoluteString, forKey: "tunerAddress")
                 self.restoreLibrary()
+                self.guide.connect(device: result.device, at: base)
                 self.showingSettings = false
             } catch {
                 guard !Task.isCancelled, let self, self.connectionID == id else { return }
@@ -120,7 +137,15 @@ final class AppModel: ObservableObject {
         guard !channel.isProtected else { return }
         guard !isDemo || demoURL != nil else { return }
         selectedChannel = channel
-        player.play(channel.streamURL)
+        var url = channel.streamURL
+        if let streamDuration, !url.isFileURL, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            var query = (components.queryItems ?? []).filter { $0.name != "duration" }
+            query.append(URLQueryItem(name: "duration", value: String(streamDuration)))
+            components.queryItems = query
+            url = components.url ?? url
+        }
+        player.play(url)
+        if showingGuide { miniPlayer.show(activate: false) }
     }
 
     func toggleFavorite(_ channel: Channel) { library.toggleFavorite(channel); persistLibrary() }
@@ -132,9 +157,21 @@ final class AppModel: ObservableObject {
         watch(playable[(current + offset + playable.count) % playable.count])
     }
 
-    func toggleFullScreen() { NSApp.keyWindow?.toggleFullScreen(nil) }
+    func toggleFullScreen() {
+        if miniPlayerVisible { miniPlayer.restore() }
+        mainWindow?.toggleFullScreen(nil)
+    }
 
     func stop() { player.stop() }
+
+    func togglePlayback() {
+        switch player.state {
+        case .stopped, .idle:
+            if let selectedChannel { watch(selectedChannel) }
+        case .failed: player.retry()
+        default: player.togglePause()
+        }
+    }
 
     func clearRecent() {
         library.clearRecent()

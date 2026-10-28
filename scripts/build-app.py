@@ -29,7 +29,7 @@ for directory in ["MacOS", "Resources", "Frameworks"]:
 shutil.copy2(binary_dir / "Airwave", contents / "MacOS" / "Airwave")
 info = {
     "CFBundleName": "Airwave", "CFBundleDisplayName": "Airwave", "CFBundleExecutable": "Airwave",
-    "CFBundleIdentifier": "app.airwave.HHRTV", "CFBundleVersion": "1", "CFBundleShortVersionString": "1.0",
+    "CFBundleIdentifier": "app.airwave.HHRTV", "CFBundleVersion": "2", "CFBundleShortVersionString": "1.1",
     "CFBundlePackageType": "APPL", "CFBundleIconFile": "Airwave", "LSMinimumSystemVersion": "14.0",
     "NSHighResolutionCapable": True, "NSSupportsAutomaticGraphicsSwitching": True,
     "NSHumanReadableCopyright": "Airwave · Personal HDHomeRun player",

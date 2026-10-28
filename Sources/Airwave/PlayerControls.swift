@@ -7,8 +7,7 @@ struct PlayerControls: View {
             Rectangle().fill(Theme.accent.opacity(model.player.state == .playing ? 0.65 : 0.15)).frame(height: 2)
             HStack(spacing: 16) {
                 Button {
-                    if model.player.state == .stopped { if let channel = model.selectedChannel { model.watch(channel) } }
-                    else { model.player.togglePause() }
+                    model.togglePlayback()
                 } label: {
                     Image(systemName: model.player.state == .playing ? "pause.fill" : "play.fill")
                         .font(.system(size: 15)).foregroundStyle(Theme.accent).frame(width: 32, height: 35)
@@ -35,6 +34,9 @@ struct PlayerControls: View {
                 }
                 volumeControls
                 trackMenu
+                IconButton(symbol: "pip", help: "Floating mini-player (⌘⇧P)", active: model.miniPlayerVisible) {
+                    if model.miniPlayerVisible { model.miniPlayer.restore() } else { model.miniPlayer.show() }
+                }
                 IconButton(symbol: "stop.fill", help: "Stop and release tuner (⌘.)") { model.stop() }
                 if model.isFullScreen {
                     IconButton(symbol: "arrow.down.right.and.arrow.up.left", help: "Exit full screen (F)") { model.toggleFullScreen() }

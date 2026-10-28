@@ -17,7 +17,7 @@ struct AirwaveApp: App {
                 Button("Settings…") { model.showingSettings = true }.keyboardShortcut(",")
             }
             CommandMenu("Playback") {
-                Button("Play / Pause") { model.player.togglePause() }
+                Button("Play / Pause") { model.togglePlayback() }
                 Button("Stop") { model.stop() }.keyboardShortcut(".")
                 Divider()
                 Button("Next Channel") { model.changeChannel(1) }.keyboardShortcut(.downArrow, modifiers: [.command])
@@ -25,9 +25,13 @@ struct AirwaveApp: App {
                 Button("Mute") { model.player.muted.toggle() }
                 Divider()
                 Button("Full Screen") { model.toggleFullScreen() }
+                Button(model.miniPlayerVisible ? "Return to Main Player" : "Floating Mini Player") {
+                    if model.miniPlayerVisible { model.miniPlayer.restore() } else { model.miniPlayer.show() }
+                }.keyboardShortcut("p", modifiers: [.command, .shift]).disabled(model.selectedChannel == nil)
                 Toggle("Keep on Top", isOn: $model.alwaysOnTop)
             }
             CommandMenu("Channels") {
+                Button(model.showingGuide ? "Show Player" : "Program Guide") { model.showingGuide.toggle() }.keyboardShortcut("g")
                 Button("Find Channel") {
                     model.sidebarVisible = true; model.searchFocusRequest = UUID()
                 }.keyboardShortcut("f")
@@ -62,7 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case 126: AppModel.shared.changeChannel(-1); return nil
             default:
                 switch event.charactersIgnoringModifiers?.lowercased() {
-                case " ": AppModel.shared.player.togglePause(); return nil
+                case " ": AppModel.shared.togglePlayback(); return nil
                 case "m": AppModel.shared.player.muted.toggle(); return nil
                 case "f": AppModel.shared.toggleFullScreen(); return nil
                 default: return event
@@ -74,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             playbackCheck?.start()
         }
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !AppModel.shared.miniPlayerVisible }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         AppModel.shared.player.shutdown { sender.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
@@ -82,7 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func showShortcuts() {
         let alert = NSAlert()
         alert.messageText = "Your remote, on the keyboard."
-        alert.informativeText = "Space   Play / pause\n↑ / ↓   Previous / next channel\nM   Mute\nF   Full screen\n⌘F   Find a channel\n⌘0   Show / hide channels\n⌘R   Refresh channels\n⌘.   Stop and release tuner\n⌘,   Settings"
+        alert.informativeText = "Space   Play / pause\n↑ / ↓   Previous / next channel\nM   Mute\nF   Full screen\n⌘⇧P   Floating mini player\n⌘G   Program guide\n⌘F   Find a channel\n⌘0   Show / hide channels\n⌘R   Refresh channels\n⌘.   Stop and release tuner\n⌘,   Settings"
         alert.addButton(withTitle: "Got it"); alert.runModal()
     }
 }
@@ -101,6 +105,8 @@ final class WindowProbe: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard let window else { return }
+        model.mainWindow = window
+        window.level = model.alwaysOnTop ? .floating : .normal
         window.titlebarAppearsTransparent = true
         window.backgroundColor = NSColor(Theme.background)
         window.isMovableByWindowBackground = true
