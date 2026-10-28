@@ -48,7 +48,7 @@ struct PlayerControls: View {
     private var volumeControls: some View {
         HStack(spacing: 4) {
             IconButton(symbol: model.player.muted || model.player.volume == 0 ? "speaker.slash" : "speaker.wave.2",
-                       help: "Mute (M)", active: model.player.muted) { model.player.muted.toggle() }
+                       help: model.player.muted ? "Unmute (M)" : "Mute (M)", active: model.player.muted) { model.player.muted.toggle() }
             Slider(value: Binding(get: { model.player.volume }, set: { model.player.volume = $0 }), in: 0...100)
                 .controlSize(.mini).tint(Theme.accent).frame(width: 65)
                 .accessibilityLabel("Volume")

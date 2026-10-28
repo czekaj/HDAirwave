@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import AirwaveCore
 
 @MainActor
@@ -57,9 +58,11 @@ struct ChannelLogo: View {
     let url: URL?
     var size: CGFloat = 42
     @State private var image: NSImage?
+    @State private var lightBackground = false
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.2).fill(image == nil ? Theme.accent.opacity(0.055) : Color.white.opacity(0.93))
+            RoundedRectangle(cornerRadius: size * 0.2)
+                .fill(image == nil ? Theme.accent.opacity(0.055) : lightBackground ? Color.white.opacity(0.93) : Theme.panel)
             if let image {
                 Image(nsImage: image).resizable().scaledToFit().padding(size * 0.09)
             } else {
@@ -70,8 +73,35 @@ struct ChannelLogo: View {
                 image = nil
                 if let url {
                     let loaded = await ArtworkCache.shared.image(at: url)
-                    if !Task.isCancelled { image = loaded }
+                    if !Task.isCancelled {
+                        lightBackground = loaded.map(Self.needsLightBackground) ?? false
+                        image = loaded
+                    }
                 }
             }
+    }
+
+    // Ignore transparent pixels: many station marks are white artwork with no
+    // background. Averaging the whole image would misclassify those as dark.
+    private static func needsLightBackground(_ image: NSImage) -> Bool {
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 24, pixelsHigh: 24,
+                                           bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                           colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return false }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        context.cgContext.clear(CGRect(x: 0, y: 0, width: 24, height: 24))
+        image.draw(in: NSRect(x: 0, y: 0, width: 24, height: 24), from: .zero, operation: .copy, fraction: 1)
+        NSGraphicsContext.restoreGraphicsState()
+        var luminance = 0.0, weight = 0.0
+        for x in 0..<24 {
+            for y in 0..<24 {
+                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), color.alphaComponent > 0.15 else { continue }
+                let alpha = color.alphaComponent
+                luminance += (color.redComponent * 0.2126 + color.greenComponent * 0.7152 + color.blueComponent * 0.0722) * alpha
+                weight += alpha
+            }
+        }
+        return weight > 0 && luminance / weight < 0.5
     }
 }

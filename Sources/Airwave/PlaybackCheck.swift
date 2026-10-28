@@ -61,8 +61,12 @@ final class PlaybackCheck {
         case 7:
             guard player.engineVolume == 30, player.engineMuted else { return }
             report["muteAndVolume"] = true
-            model.stop(); stage = 8
+            player.muted = false; stage = 8
         case 8:
+            guard !player.engineMuted else { return }
+            report["unmuted"] = true
+            model.stop(); stage = 9
+        case 9:
             guard player.state == .stopped else { return }
             report["stopped"] = true; finish(error: nil)
         default: break

@@ -26,7 +26,8 @@ Features:
 - A program guide with a three-hour timeline, current-show progress, what's next,
   episode details, and program artwork. Click an airing for details and live tuning.
 - Station logos from the official HDHomeRun guide, cached locally, with channel
-  numbers as a fallback when an image isn't available.
+  numbers as a fallback when an image isn't available. Light and dark logo tiles
+  adapt to the artwork so white station marks remain readable.
 - Adjustable 250–1500 ms stream buffer; 500 ms by default.
 - Clear connection, protected-channel, and playback-error states.
 
@@ -75,7 +76,8 @@ guide history. Device tokens remain in memory, are sent only to the official
 guide endpoint, and are not stored in preferences or HTTP disk caches. Turn off
 **HDHomeRun guide** in Settings to disable these requests.
 
-The mini-player has play/pause, channel switching, mute, and return controls.
+The mini-player has play/pause, channel switching, and persistent mute/unmute and
+return controls. Mute state is shared by both player windows; the M key toggles it.
 Its close control stops playback and releases the tuner. Returning to the main
 player preserves playback. It can remain open when the main window is closed.
 

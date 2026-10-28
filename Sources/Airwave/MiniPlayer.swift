@@ -83,7 +83,7 @@ struct MiniPlayerView: View {
                             miniButton("backward.end.fill", label: "Previous channel") { model.changeChannel(-1) }
                             miniButton(model.player.state == .playing ? "pause.fill" : "play.fill", label: "Play or pause") { model.togglePlayback() }
                             miniButton("forward.end.fill", label: "Next channel") { model.changeChannel(1) }
-                            miniButton(model.player.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", label: "Mute", action: { model.player.muted.toggle() })
+                            miniButton(model.player.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", label: model.player.muted ? "Unmute (M)" : "Mute (M)", action: { model.player.muted.toggle() })
                         }.padding(.bottom, 10)
                     }.padding(12).background(LinearGradient(colors: [.black.opacity(0.6), .clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
                 }
@@ -110,6 +110,8 @@ struct MiniPlayerView: View {
                         Spacer(minLength: 0)
                         Text(program.now.map { "\($0.minutesRemaining(at: context.date))m left" } ?? "LIVE")
                             .font(.system(size: 9, design: .monospaced)).foregroundStyle(Theme.accent)
+                        IconButton(symbol: model.player.muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                                   help: model.player.muted ? "Unmute (M)" : "Mute (M)", active: model.player.muted) { model.player.muted.toggle() }
                         IconButton(symbol: "arrow.up.left.and.arrow.down.right", help: "Return to main player") { model.miniPlayer.restore() }
                     }.padding(.horizontal, 12).padding(.vertical, 11)
                 }.onChange(of: context.date) { _, date in model.guide.refreshIfNeeded(at: date) }
