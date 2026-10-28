@@ -9,6 +9,8 @@ final class PlaybackCheck {
     private var stage = 0
     private var ticks = 0
     private var initialTime: Int64 = 0
+    private var dragOrigin: NSPoint?
+    private var miniChannel: String?
     private var report: [String: Any] = [:]
     private let started = Date()
     init(model: AppModel) { self.model = model }
@@ -19,13 +21,17 @@ final class PlaybackCheck {
     }
     private func advance() {
         ticks += 1
-        if ticks > 70 { finish(error: "Offline playback check timed out at stage \(stage)"); return }
+        let args = ProcessInfo.processInfo.arguments
+        if ticks > (args.contains("--require-mini-controls") ? 600 : args.contains("--require-drag") ? 240 : 70) { finish(error: "Offline playback check timed out at stage \(stage)"); return }
         let player = model.player
         if let error = player.engineError { finish(error: error); return }
         switch stage {
         case 0:
             guard player.ready, let channel = model.channels.first else { return }
-            model.watch(channel); stage = 1
+            if args.contains("--require-drag") {
+                guard model.selectedChannel != nil else { return }
+            } else { model.watch(channel) }
+            stage = 1
         case 1:
             guard player.state == .playing, !player.resolution.isEmpty, player.elapsed > 1000 else { return }
             let audioCount = player.audioTracks.filter { $0.id >= 0 }.count
@@ -45,12 +51,16 @@ final class PlaybackCheck {
             guard model.miniPlayerVisible, player.videoView.window === model.miniPlayer.window,
                   player.elapsed > initialTime + 500 else { return }
             guard model.miniPlayer.window?.level == .floating else { finish(error: "Mini player is not floating"); return }
+            guard model.mainWindow?.isVisible == false else { finish(error: "Main window did not hide"); return }
             report["floatingMiniPlayer"] = true
+            report["mainWindowHidden"] = true
             model.miniPlayer.restore(); stage = 5
         case 5:
             guard !model.miniPlayerVisible, player.videoView.window === model.mainWindow,
+                  model.mainWindow?.isVisible == true,
                   player.elapsed > initialTime + 1000 else { return }
             report["restoredWithoutRetuning"] = true
+            report["mainWindowRestored"] = true
             report["guidePrograms"] = model.guide.guide?.channels.first?.programs.count ?? 0
             model.changeChannel(1); stage = 6
         case 6:
@@ -65,7 +75,51 @@ final class PlaybackCheck {
         case 8:
             guard !player.engineMuted else { return }
             report["unmuted"] = true
-            model.stop(); stage = 9
+            if args.contains("--embedded-cc") {
+                guard let track = player.subtitleTracks.first(where: { $0.id >= 0 }) else { return }
+                report["broadcastCaptionTrack"] = track.name
+                player.setCaptionsEnabled(true); stage = 10
+            } else { model.stop(); stage = 9 }
+        case 10:
+            guard player.selectedSubtitle >= 0, player.subtitleTracks.contains(where: { $0.id >= 0 }) else { return }
+            player.toggleCaptions(); stage = 11
+        case 11:
+            guard player.selectedSubtitle < 0 else { return }
+            report["captionsDisabled"] = true
+            player.toggleCaptions(); stage = 12
+        case 12:
+            guard player.selectedSubtitle >= 0 else { return }
+            report["captionsEnabled"] = true
+            model.miniPlayer.show(); dragOrigin = model.miniPlayer.window?.frame.origin
+            miniChannel = model.selectedChannel?.number; stage = 13
+        case 13:
+            if player.selectedSubtitle >= 0, player.videoView.window === model.miniPlayer.window { report["captionsInMiniPlayer"] = true }
+            if let original = dragOrigin, let current = model.miniPlayer.window?.frame.origin,
+               hypot(current.x - original.x, current.y - original.y) > 24 {
+                if report["nativeWindowDragging"] == nil { print("Offline check: mini-player dragged successfully") }
+                report["nativeWindowDragging"] = true
+            }
+            if args.contains("--require-mini-controls") {
+                if player.engineMuted { report["miniMuteButton"] = true }
+                if report["miniMuteButton"] as? Bool == true, !player.engineMuted { report["miniUnmuteButton"] = true }
+                if player.state == .paused { report["miniPauseButton"] = true }
+                if report["miniPauseButton"] as? Bool == true, player.state == .playing { report["miniResumeButton"] = true }
+                if player.selectedSubtitle < 0 { report["miniCaptionsOff"] = true }
+                if report["miniCaptionsOff"] as? Bool == true, player.selectedSubtitle >= 0 { report["miniCaptionsOn"] = true }
+                if model.selectedChannel?.number != miniChannel { report["miniChannelButton"] = true }
+                guard !model.miniPlayerVisible else { return }
+                let checks = ["miniMuteButton", "miniUnmuteButton", "miniPauseButton", "miniResumeButton", "miniCaptionsOff", "miniCaptionsOn", "miniChannelButton", "nativeWindowDragging"]
+                guard checks.allSatisfy({ report[$0] as? Bool == true }), model.mainWindow?.isVisible == true else {
+                    finish(error: "Mini-player returned before all button and drag checks passed"); return
+                }
+                report["miniReturnButton"] = true
+                model.miniPlayer.show(); stage = 14; return
+            }
+            if args.contains("--require-drag"), report["nativeWindowDragging"] as? Bool != true { return }
+            model.miniPlayer.restore(); model.stop(); stage = 9
+        case 14:
+            guard model.miniPlayer.window == nil, player.state == .stopped, model.mainWindow?.isVisible == true else { return }
+            report["miniCloseButton"] = true; stage = 9
         case 9:
             guard player.state == .stopped else { return }
             report["stopped"] = true; finish(error: nil)

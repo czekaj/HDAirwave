@@ -227,6 +227,9 @@ struct VideoView: NSViewRepresentable {
 
 final class VideoHost: NSView {
     private weak var surface: VideoSurface?
+    // The playback engine only draws here. Let the surrounding SwiftUI player
+    // receive pointer events, including controls layered over the video.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
     func update(surface: VideoSurface, active: Bool) {
         self.surface = surface
         if active {

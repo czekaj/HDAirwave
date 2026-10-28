@@ -34,6 +34,7 @@ struct PlayerControls: View {
                 }
                 volumeControls
                 trackMenu
+                CaptionMenu(player: model.player)
                 IconButton(symbol: "pip", help: "Floating mini-player (⌘⇧P)", active: model.miniPlayerVisible) {
                     if model.miniPlayerVisible { model.miniPlayer.restore() } else { model.miniPlayer.show() }
                 }
@@ -66,17 +67,8 @@ struct PlayerControls: View {
                 }
                 if model.player.audioTracks.isEmpty { Text("No audio tracks available") }
             }
-            Section("Subtitles & closed captions") {
-                ForEach(model.player.subtitleTracks) { track in
-                    Button { model.player.selectTrack(track.id, subtitles: true) } label: {
-                        if track.id == model.player.selectedSubtitle { Label(track.name, systemImage: "checkmark") }
-                        else { Text(track.name) }
-                    }
-                }
-                if model.player.subtitleTracks.isEmpty { Text("No captions in this stream") }
-            }
-        } label: { Image(systemName: "captions.bubble").font(.system(size: 15)).foregroundStyle(Theme.muted) }
+        } label: { Image(systemName: "headphones").font(.system(size: 15)).foregroundStyle(Theme.muted) }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 25)
-            .accessibilityLabel("Audio and captions").help("Audio and captions")
+            .accessibilityLabel("Audio tracks").help("Audio tracks")
     }
 }

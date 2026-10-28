@@ -22,7 +22,8 @@ struct AirwaveApp: App {
                 Divider()
                 Button("Next Channel") { model.changeChannel(1) }.keyboardShortcut(.downArrow, modifiers: [.command])
                 Button("Previous Channel") { model.changeChannel(-1) }.keyboardShortcut(.upArrow, modifiers: [.command])
-                Button("Mute") { model.player.muted.toggle() }
+                Button(model.player.muted ? "Unmute" : "Mute") { model.player.muted.toggle() }
+                Button(model.player.captionsPreferred ? "Turn Captions Off" : "Turn Captions On") { model.player.toggleCaptions() }
                 Divider()
                 Button("Full Screen") { model.toggleFullScreen() }
                 Button(model.miniPlayerVisible ? "Return to Main Player" : "Floating Mini Player") {
@@ -31,7 +32,7 @@ struct AirwaveApp: App {
                 Toggle("Keep on Top", isOn: $model.alwaysOnTop)
             }
             CommandMenu("Channels") {
-                Button(model.showingGuide ? "Show Player" : "Program Guide") { model.showingGuide.toggle() }.keyboardShortcut("g")
+                Button(model.showingGuide ? "Show Player" : "Program Guide") { model.toggleGuide() }.keyboardShortcut("g")
                 Button("Find Channel") {
                     model.sidebarVisible = true; model.searchFocusRequest = UUID()
                 }.keyboardShortcut("f")
@@ -60,6 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyboardMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
                   !(NSApp.keyWindow?.firstResponder is NSTextView),
+                  let keyWindow = NSApp.keyWindow,
+                  (keyWindow === AppModel.shared.mainWindow || keyWindow === AppModel.shared.miniPlayer.window),
+                  keyWindow.attachedSheet == nil,
                   !AppModel.shared.showingSettings else { return event }
             switch event.keyCode {
             case 125: AppModel.shared.changeChannel(1); return nil
@@ -68,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 switch event.charactersIgnoringModifiers?.lowercased() {
                 case " ": AppModel.shared.togglePlayback(); return nil
                 case "m": AppModel.shared.player.muted.toggle(); return nil
+                case "c": AppModel.shared.player.toggleCaptions(); return nil
                 case "f": AppModel.shared.toggleFullScreen(); return nil
                 default: return event
                 }
@@ -80,13 +85,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !AppModel.shared.miniPlayerVisible }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        AppModel.shared.terminating = true
         AppModel.shared.player.shutdown { sender.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
     }
     func showShortcuts() {
         let alert = NSAlert()
         alert.messageText = "Your remote, on the keyboard."
-        alert.informativeText = "Space   Play / pause\n↑ / ↓   Previous / next channel\nM   Mute\nF   Full screen\n⌘⇧P   Floating mini player\n⌘G   Program guide\n⌘F   Find a channel\n⌘0   Show / hide channels\n⌘R   Refresh channels\n⌘.   Stop and release tuner\n⌘,   Settings"
+        alert.informativeText = "Space   Play / pause\n↑ / ↓   Previous / next channel\nM   Mute\nC   Closed captions / subtitles\nF   Full screen\n⌘⇧P   Floating mini player\n⌘G   Program guide\n⌘F   Find a channel\n⌘0   Show / hide channels\n⌘R   Refresh channels\n⌘.   Stop and release tuner\n⌘,   Settings"
         alert.addButton(withTitle: "Got it"); alert.runModal()
     }
 }

@@ -56,6 +56,7 @@ final class PlaybackController: ObservableObject {
     @Published private(set) var subtitleTracks: [MediaTrack] = []
     @Published private(set) var selectedAudio: Int32 = -1
     @Published private(set) var selectedSubtitle: Int32 = -1
+    @Published private(set) var captionsPreferred = false
     private(set) var engineVolume: Int32 = -1
     private(set) var engineMuted = false
     @Published var volume: Double = 75 { didSet { updateVolume() } }
@@ -70,9 +71,13 @@ final class PlaybackController: ObservableObject {
     var cachingMilliseconds = 500
     var onStarted: (() -> Void)?
     private var didNotifyStarted = false
+    private var captionPreferencePending = false
+    private var preferredCaptionName: String?
 
     init() {
         volume = previewMode ? 75 : UserDefaults.standard.object(forKey: "volume") as? Double ?? 75
+        captionsPreferred = previewMode ? false : UserDefaults.standard.bool(forKey: "captionsEnabled")
+        preferredCaptionName = previewMode ? nil : UserDefaults.standard.string(forKey: "captionTrackName")
         startEngine()
     }
 
@@ -123,6 +128,7 @@ final class PlaybackController: ObservableObject {
         guard ready else { return }
         activeURL = url; state = .opening; openedAt = Date(); didNotifyStarted = false
         resolution = ""; elapsed = 0; audioTracks = []; subtitleTracks = []
+        selectedSubtitle = -1; captionPreferencePending = true
         request = worker.nextGeneration()
         let token = request, caching = cachingMilliseconds
         worker.queue.async { [worker, weak self] in
@@ -149,6 +155,7 @@ final class PlaybackController: ObservableObject {
     func stop() {
         request = worker.nextGeneration(); activeURL = nil; state = .stopped
         resolution = ""; audioTracks = []; subtitleTracks = []; elapsed = 0
+        selectedSubtitle = -1; captionPreferencePending = false
         let token = request
         worker.queue.async { [worker] in
             guard worker.isLatest(token) else { return }
@@ -159,8 +166,33 @@ final class PlaybackController: ObservableObject {
     func retry() { if let activeURL { play(activeURL) } }
 
     func selectTrack(_ id: Int32, subtitles: Bool) {
-        if subtitles { selectedSubtitle = id } else { selectedAudio = id }
+        if subtitles {
+            selectedSubtitle = id; captionsPreferred = id >= 0; captionPreferencePending = false
+            if let track = subtitleTracks.first(where: { $0.id == id && id >= 0 }) { preferredCaptionName = track.name }
+            saveCaptionPreference()
+        } else { selectedAudio = id }
         worker.queue.async { [worker] in aw_track(worker.player, id, subtitles ? 1 : 0) }
+    }
+
+    func toggleCaptions() {
+        setCaptionsEnabled(!captionsPreferred)
+    }
+
+    func setCaptionsEnabled(_ enabled: Bool) {
+        if !enabled { selectTrack(-1, subtitles: true); return }
+        captionsPreferred = true; saveCaptionPreference()
+        let tracks = subtitleTracks.filter { $0.id >= 0 }
+        guard let track = tracks.first(where: { $0.name == preferredCaptionName }) ?? tracks.first else {
+            captionPreferencePending = true
+            return
+        }
+        selectTrack(track.id, subtitles: true)
+    }
+
+    private func saveCaptionPreference() {
+        guard !previewMode else { return }
+        UserDefaults.standard.set(captionsPreferred, forKey: "captionsEnabled")
+        UserDefaults.standard.set(preferredCaptionName, forKey: "captionTrackName")
     }
 
     private func updateVolume() {
@@ -176,6 +208,10 @@ final class PlaybackController: ObservableObject {
         if audioTracks != audio { audioTracks = audio }
         if subtitleTracks != subtitles { subtitleTracks = subtitles }
         selectedAudio = snapshot.audioTrack; selectedSubtitle = snapshot.subtitleTrack
+        if captionPreferencePending, let first = subtitles.first(where: { $0.id >= 0 }) {
+            let preferred = subtitles.first(where: { $0.id >= 0 && $0.name == preferredCaptionName }) ?? first
+            selectTrack(captionsPreferred ? preferred.id : -1, subtitles: true)
+        }
         engineVolume = snapshot.volume; engineMuted = snapshot.muted == 1
         switch snapshot.state {
         case 3:

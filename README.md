@@ -22,7 +22,9 @@ Features:
 - Volume, mute, audio track selection, and stream-provided captions.
 - Full screen, window-on-top mode, and a collapsible channel sidebar.
 - A separate, resizable floating mini-player that stays above other apps and joins
-  desktop Spaces. Move video back to the main window without restarting the stream.
+  desktop Spaces. Drag the video or show-information area to move it. The main
+  window hides while the mini-player is open; expanding restores it without
+  restarting the stream.
 - A program guide with a three-hour timeline, current-show progress, what's next,
   episode details, and program artwork. Click an airing for details and live tuning.
 - Station logos from the official HDHomeRun guide, cached locally, with channel
@@ -30,6 +32,8 @@ Features:
   adapt to the artwork so white station marks remain readable.
 - Adjustable 250–1500 ms stream buffer; 500 ms by default.
 - Clear connection, protected-channel, and playback-error states.
+- Visible CC controls in both players for captions and subtitle tracks carried
+  inside the channel's broadcast stream.
 
 Protected channels require a player that supports their content protection.
 Recording and a disk-backed pause/rewind buffer are not implemented.
@@ -42,6 +46,7 @@ Pause is the playback engine's live-stream pause; it does not provide DVR retent
 | Space | Play / pause |
 | ↑ / ↓ | Previous / next channel |
 | M | Mute |
+| C | Toggle closed captions / subtitles |
 | F | Full screen |
 | ⌘⇧P | Floating mini-player / return to main player |
 | ⌘G | Program guide / player |
@@ -66,8 +71,9 @@ for the connected tuner.
 
 The main header shows the selected station, current show, its start/end time,
 progress, minutes remaining, and the next show. The mini-player shows a compact
-version. The Guide button opens the timeline; opening it during playback moves
-video into the floating mini-player so you can browse while watching.
+version. The Guide button opens the timeline in the main window. Selecting an
+airing returns to the main player. Opening the guide from the mini-player restores
+the main window.
 
 Guide pages load on demand when navigating the timeline. Visible now-playing
 information refreshes the live guide after 30 minutes, with a five-minute retry
@@ -78,8 +84,22 @@ guide endpoint, and are not stored in preferences or HTTP disk caches. Turn off
 
 The mini-player has play/pause, channel switching, and persistent mute/unmute and
 return controls. Mute state is shared by both player windows; the M key toggles it.
-Its close control stops playback and releases the tuner. Returning to the main
-player preserves playback. It can remain open when the main window is closed.
+Its close control stops playback, releases the tuner, and restores the main window.
+Returning with the expand control or a double-click preserves playback. Buttons
+stay clickable and the window's edges remain available for resizing.
+
+## Captions and subtitles
+
+Use **CC** in either player to enable broadcast captions, choose a caption service,
+or turn them off. The **C** key toggles captions. Airwave discovers embedded
+CEA-608/708 caption services and other subtitle tracks through its playback engine.
+Caption data comes with the channel video from your tuner, without a separate
+guide request or subtitle file. Available services depend on what the broadcast
+provides. If captions are enabled before data arrives, they activate when the
+channel starts sending them. This preference carries across channel changes.
+
+Captions are rendered in the video and move with it between the main window and
+mini-player.
 
 ## Development and offline checks
 
@@ -103,6 +123,23 @@ open -n build/Airwave.app --args --playback-check --sample /tmp/airwave-playback
 ```
 
 This check terminates its own app instance when complete and writes a JSON report.
+It also verifies that the main window hides and restores. To exercise actual
+broadcast-caption decoding, generate a local MPEG-TS file with embedded ATSC CC1
+packets and run the check against it:
+
+```sh
+python3 scripts/make-cc-fixture.py build/fixtures/broadcast-cc.ts
+open -n build/Airwave.app --args --playback-check --sample "$PWD/build/fixtures/broadcast-cc.ts" --embedded-cc --report /tmp/airwave-cc-check.json
+```
+
+This checks discovery, enabling/disabling, and caption preservation in the floating
+player. Add `--require-drag` for an interactive local drag check: choose a sample
+channel, then drag the mini-player when it appears. The report verifies that its
+native window position changed.
+Add `--require-mini-controls` with `--require-drag` to check real pointer actions:
+mute/unmute, pause/resume, captions off/on, change channel, drag, return, then close
+the mini-player when the check opens it again. The report checks the playback
+engine state and main-window restoration after these interactions.
 All automated tests use a mock transport or local files. Do not point tests at the
 live tuner. Live verification needs the owner's approval for the exact requests
 and bounded playback session before connecting.

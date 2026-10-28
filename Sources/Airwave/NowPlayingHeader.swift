@@ -52,7 +52,7 @@ struct NowPlayingHeader: View {
 
     private var controls: some View {
         HStack(spacing: 4) {
-            Button { model.showingGuide.toggle() } label: {
+            Button { model.toggleGuide() } label: {
                 Label(model.showingGuide ? "Player" : "Guide", systemImage: model.showingGuide ? "play.rectangle" : "rectangle.split.3x3")
                     .font(.system(size: 11, weight: .medium))
             }.buttonStyle(QuietButtonStyle(active: model.showingGuide)).help("Program guide (⌘G)")

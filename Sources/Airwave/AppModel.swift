@@ -17,10 +17,9 @@ final class AppModel: ObservableObject {
     lazy var miniPlayer = MiniPlayerWindowController(model: self)
     weak var mainWindow: NSWindow?
     var openMainWindow: (() -> Void)?
+    var terminating = false
     @Published var miniPlayerVisible = false
-    @Published var showingGuide = false {
-        didSet { if showingGuide && player.state.isActive { miniPlayer.show(activate: false) } }
-    }
+    @Published var showingGuide = false
     @Published var address: String
     @Published private(set) var channels: [Channel] = []
     @Published private(set) var device: TunerDevice?
@@ -145,7 +144,7 @@ final class AppModel: ObservableObject {
             url = components.url ?? url
         }
         player.play(url)
-        if showingGuide { miniPlayer.show(activate: false) }
+        showingGuide = false
     }
 
     func toggleFavorite(_ channel: Channel) { library.toggleFavorite(channel); persistLibrary() }
@@ -160,6 +159,11 @@ final class AppModel: ObservableObject {
     func toggleFullScreen() {
         if miniPlayerVisible { miniPlayer.restore() }
         mainWindow?.toggleFullScreen(nil)
+    }
+
+    func toggleGuide() {
+        if miniPlayerVisible { miniPlayer.restore(); showingGuide = true }
+        else { showingGuide.toggle() }
     }
 
     func stop() { player.stop() }
