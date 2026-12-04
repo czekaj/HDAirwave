@@ -138,9 +138,15 @@ struct ChannelRow: View {
                 HStack(spacing: 11) {
                     ChannelLogo(channel: channel, url: logoURL, size: 39)
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(channel.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-                            .foregroundStyle(selected ? Color.white : Color.white.opacity(0.80))
-                        HStack(spacing: 5) {
+                        // The number is always shown: a station logo alone doesn't say which channel it is.
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(channel.number).font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(selected ? Theme.accent : Theme.muted).fixedSize()
+                            Text(channel.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                                .foregroundStyle(selected ? Color.white : Color.white.opacity(0.80))
+                        }
+                        if program != nil || (selected && playing) || channel.isProtected || channel.isHD {
+                          HStack(spacing: 5) {
                             if let program {
                                 Text(program.title).lineLimit(1)
                             } else if selected && playing {
@@ -150,10 +156,10 @@ struct ChannelRow: View {
                                 Image(systemName: "lock.fill")
                                 Text("Copy-protected")
                             } else {
-                                Text("Channel \(channel.number)")
-                                if channel.isHD { Text("· HD") }
+                                Text("HD")
                             }
-                        }.font(.system(size: 9)).foregroundStyle(Theme.muted)
+                          }.font(.system(size: 9)).foregroundStyle(Theme.muted)
+                        }
                     }
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
