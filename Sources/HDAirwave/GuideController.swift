@@ -78,7 +78,7 @@ final class GuideController: ObservableObject {
         let titles = [
             ["Bay Area Today", "The Morning Report", "Local Stories", "The Daily Brief", "News at Noon", "Around the Bay", "Afternoon Update", "Evening News"],
             ["City Life", "In the Kitchen", "Coast to Coast", "The Interview", "Bay Area Living", "On the Record", "Today's Headlines", "The Big Picture"],
-            ["Wild Places", "History Hour", "Science Now", "Family Roots", "Independent Voices", "Evening Report", "How It Works", "The Great Outdoors"]
+            ["History Hour", "Wild Places", "Science Now", "Family Roots", "Independent Voices", "Evening Report", "How It Works", "The Great Outdoors"]
         ]
         let stations = channels.enumerated().map { index, channel in
             let names = titles[index == 4 ? 2 : index % 2]
@@ -87,7 +87,7 @@ final class GuideController: ObservableObject {
                              end: base.addingTimeInterval(Double(slot + 1) * 1800), title: title,
                              episodeTitle: slot % 2 == 0 ? "Sample episode" : nil,
                              synopsis: "Sample listing. Connect your HDHomeRun to see real programs and station logos.",
-                             categories: index == 4 ? ["Documentary"] : ["News"])
+                             categories: index == 4 ? ["Documentary"] : index % 2 == 1 ? ["Lifestyle"] : ["News"])
             }
             return GuideChannel(id: channel.id, number: channel.number, names: [channel.name], programs: programs)
         }

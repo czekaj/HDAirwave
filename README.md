@@ -245,17 +245,23 @@ end each stream after 20 seconds.
 
 ### Screenshots
 
-The screenshots in this README show sample channels and a generated video. To
-remake them after a change to the interface:
+The screenshots in this README show sample channels and listings. The pictures on
+screen are AI-generated stills kept in `docs/stills`; they are not real broadcasts.
+To remake the screenshots after a change to the interface (needs `ffmpeg`):
 
 ```sh
-ffmpeg -f lavfi -i "gradients=s=1920x1080:c0=0x0b1d3a:c1=0xff7a59:c2=0xffd27d:c3=0x2ec4b6:n=4:speed=0.015:rate=30" \
-  -f lavfi -i anullsrc=r=48000:cl=stereo -t 60 -c:v mpeg2video -b:v 8M -c:a ac3 -f mpegts /tmp/hdairwave-sample.ts
-build/HDAirwave.app/Contents/MacOS/HDAirwave --screenshots /tmp/hdairwave-shots --sample /tmp/hdairwave-sample.ts
+python3 scripts/build-app.py
+python3 scripts/make-screenshots.py
 ```
 
-The app opens each view in turn, saves `player.png`, `signal.png`, `guide.png`,
-`settings.png` and `mini-player.png`, and quits. It captures only its own windows.
+The script turns each still into a short sample video, one per sample channel, and
+starts the app with `--screenshots`. The app opens each view in turn, saves
+`player.png`, `signal.png`, `guide.png`, `settings.png` and `mini-player.png`, and
+quits. It captures only its own windows and never contacts a tuner or the guide
+service. The script then writes the README images to `docs/screenshots`.
+
+`--sample` also accepts a folder with one file per channel, named by channel number
+(`4.1.ts`, `9.1.ts`).
 
 ### Source layout
 

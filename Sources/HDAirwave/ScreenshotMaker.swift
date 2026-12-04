@@ -1,7 +1,8 @@
 import AppKit
 
-// Writes the README's screenshots from sample channels and a local sample video:
-//   HDAirwave --screenshots <folder> --sample <file.ts>
+// Writes the README's screenshots from sample channels and local sample video.
+// scripts/make-screenshots.py runs it:
+//   HDAirwave --screenshots <folder> --sample <file.ts, or a folder of 4.1.ts, 9.1.ts, 2.1.ts>
 // Nothing here contacts a tuner or the guide service. Only this app's own windows
 // are captured, which needs no screen recording permission.
 @MainActor
@@ -27,29 +28,37 @@ final class ScreenshotMaker {
         switch step {
         case 0:
             guard model.player.ready, model.channels.count > 1 else { return }
-            main.setContentSize(NSSize(width: 1280, height: 968))   // gives the video area a 16:9 shape; main.center()
-            model.watch(model.channels[1]); next()
-        case 1:   // let the picture settle and a few signal readings arrive
-            guard model.player.state == .playing, ticks >= 20 else { return }
-            save([main], as: "player"); model.showingSignal = true; next()
-        case 2:
+            main.setContentSize(NSSize(width: 1280, height: 968))   // gives the video area a 16:9 shape
+            main.center()
+            watch("4.1"); next()
+        case 1:
+            guard model.player.state == .playing, ticks >= 10 else { return }
+            save([main], as: "player"); watch("9.1"); next()
+        case 2:   // let the picture settle and a signal reading arrive
+            guard model.player.state == .playing, ticks >= 12 else { return }
+            model.showingSignal = true; next()
+        case 3:
             guard ticks >= 3 else { return }
             let popover = NSApp.windows.filter { $0.isVisible && $0 !== main && $0.className.contains("Popover") }
             save([main] + popover, as: "signal"); model.showingSignal = false; model.showingGuide = true; next()
-        case 3:
+        case 4:
             guard ticks >= 4 else { return }
             save([main], as: "guide"); model.showingGuide = false; model.showingSettings = true; next()
-        case 4:
-            guard ticks >= 4, let sheet = main.attachedSheet else { return }
-            save([sheet], as: "settings"); model.showingSettings = false; next()
         case 5:
-            guard ticks >= 3 else { return }
-            model.miniPlayer.show(); next()
+            guard ticks >= 4, let sheet = main.attachedSheet else { return }
+            save([sheet], as: "settings"); model.showingSettings = false; watch("2.1"); next()
         case 6:
+            guard model.player.state == .playing, ticks >= 8 else { return }
+            model.miniPlayer.show(); next()
+        case 7:
             guard ticks >= 5, let mini = model.miniPlayer.window else { return }
             save([mini], as: "mini-player"); finish(nil)
         default: break
         }
+    }
+
+    private func watch(_ number: String) {
+        if let channel = model.channels.first(where: { $0.number == number }) ?? model.channels.first { model.watch(channel) }
     }
 
     private func next() { step += 1; ticks = 0 }

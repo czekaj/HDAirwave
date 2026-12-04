@@ -76,7 +76,11 @@ final class AppModel: ObservableObject {
             // --ac4 marks the sample as an ATSC 3.0 recording whose AC-4 audio needs conversion.
             let audio = args.contains("--ac4") ? "AC4" : nil
             let signals = [(100, 98), (95, 92), (88, 82), (100, 100), (83, 66), (75, 72), (69, 51), (100, 98)]
-            channels = zip(entries, signals).map { Channel(number: $0.0, name: $0.1, streamURL: sample, isHD: true, audioCodec: audio, signal: Signal(strength: $1.0, quality: $1.1)) }
+            // --sample can also name a folder with one file per channel ("4.1.ts"); other channels play its first file.
+            let folderFiles = ((try? FileManager.default.contentsOfDirectory(at: sample, includingPropertiesForKeys: nil)) ?? [])
+                .filter { $0.pathExtension == "ts" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+            func file(for number: String) -> URL { folderFiles.first { $0.deletingPathExtension().lastPathComponent == number } ?? folderFiles.first ?? sample }
+            channels = zip(entries, signals).map { Channel(number: $0.0, name: $0.1, streamURL: file(for: $0.0), isHD: true, audioCodec: audio, signal: Signal(strength: $1.0, quality: $1.1)) }
             library.toggleFavorite(channels[0]); library.toggleFavorite(channels[4])
             device = TunerDevice(name: "Preview", model: "Local sample")
             guide.loadPreview(channels: channels)

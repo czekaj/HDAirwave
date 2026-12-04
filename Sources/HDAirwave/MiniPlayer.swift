@@ -25,7 +25,8 @@ final class MiniPlayerWindowController: NSObject, NSWindowDelegate {
             return
         }
         if window == nil {
-            let size = NSSize(width: 448, height: 312)
+            // 16:9 video (448 x 252) above the 73-point control strip, so the picture fills the window.
+            let size = NSSize(width: 448, height: 325)
             let screen = model.mainWindow?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
             let frame = NSRect(x: screen.maxX - size.width - 24, y: screen.minY + 24, width: size.width, height: size.height)
             let panel = FloatingPlayerPanel(contentRect: frame, styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -34,8 +35,8 @@ final class MiniPlayerWindowController: NSObject, NSWindowDelegate {
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             panel.titleVisibility = .hidden; panel.titlebarAppearsTransparent = true
             panel.isMovableByWindowBackground = false; panel.isReleasedWhenClosed = false
-            panel.backgroundColor = .black; panel.hasShadow = true; panel.minSize = NSSize(width: 320, height: 224)
-            panel.contentAspectRatio = NSSize(width: 448, height: 312)
+            panel.backgroundColor = .black; panel.hasShadow = true; panel.minSize = NSSize(width: 320, height: 253)
+            panel.contentAspectRatio = size
             panel.standardWindowButton(.closeButton)?.isHidden = true
             panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
             panel.standardWindowButton(.zoomButton)?.isHidden = true
