@@ -2,7 +2,9 @@
 #include "AC4Remux.h"
 #include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <netdb.h>
+#include <poll.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -109,6 +111,34 @@ struct Source {
     uint8_t buffer[65536];
 };
 
+static int sourceCancelled(Source *s) {
+    pthread_mutex_lock(&s->lock);
+    int cancelled = s->cancelled;
+    pthread_mutex_unlock(&s->lock);
+    return cancelled;
+}
+
+// Connects without blocking, so stopping or changing channel never waits on a
+// tuner that is switched off. Gives up after five seconds.
+static int connectWithTimeout(Source *s, int fd, const struct sockaddr *address, socklen_t length) {
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) return -1;
+    if (connect(fd, address, length) != 0) {
+        if (errno != EINPROGRESS) return -1;
+        int ready = 0;
+        for (int waited = 0; waited < 5000 && !ready; waited += 100) {
+            if (sourceCancelled(s)) return -1;
+            struct pollfd poller = { .fd = fd, .events = POLLOUT };
+            ready = poll(&poller, 1, 100);
+            if (ready < 0 && errno == EINTR) ready = 0;
+            if (ready < 0) return -1;
+        }
+        int failure = 0; socklen_t size = sizeof(failure);
+        if (!ready || getsockopt(fd, SOL_SOCKET, SO_ERROR, &failure, &size) != 0 || failure) return -1;
+    }
+    return fcntl(fd, F_SETFL, flags);
+}
+
 static int sourceConnect(Source *s) {
     const char *rest = s->url + 7;   // after "http://"
     const char *slash = strchr(rest, '/');
@@ -121,32 +151,39 @@ static int sourceConnect(Source *s) {
     const char *path = slash ? slash : "/";
     struct addrinfo hints = { .ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM }, *found = NULL;
     if (getaddrinfo(host, port, &hints, &found) != 0 || !found) return -1;
-    int fd = socket(found->ai_family, found->ai_socktype, found->ai_protocol);
-    if (fd < 0) { freeaddrinfo(found); return -1; }
+    int fd = -1;
+    for (struct addrinfo *candidate = found; candidate && fd < 0 && !sourceCancelled(s); candidate = candidate->ai_next) {
+        int attempt = socket(candidate->ai_family, candidate->ai_socktype, candidate->ai_protocol);
+        if (attempt < 0) continue;
+        if (connectWithTimeout(s, attempt, candidate->ai_addr, candidate->ai_addrlen) == 0) fd = attempt;
+        else close(attempt);
+    }
+    freeaddrinfo(found);
+    if (fd < 0) return -1;
     struct timeval timeout = { 10, 0 };
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
     int nosigpipe = 1; setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &nosigpipe, sizeof(nosigpipe));
     pthread_mutex_lock(&s->lock);
-    if (s->cancelled) { pthread_mutex_unlock(&s->lock); close(fd); freeaddrinfo(found); return -1; }
-    s->fd = fd;
+    if (s->cancelled) { pthread_mutex_unlock(&s->lock); close(fd); return -1; }
+    s->fd = fd;   // from here sourceCancel can wake a blocked read, and sourceClose closes it
     pthread_mutex_unlock(&s->lock);
-    int connected = connect(fd, found->ai_addr, found->ai_addrlen);
-    freeaddrinfo(found);
-    if (connected != 0) return -1;
     char request[2048];
     int length = snprintf(request, sizeof(request), "GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: HDAirwave\r\nConnection: close\r\n\r\n", path, host);
     if (length <= 0 || length >= (int)sizeof(request) || send(fd, request, (size_t)length, 0) != length) return -1;
-    char header[8192]; size_t used = 0;
-    while (used < sizeof(header)) {
-        ssize_t got = recv(fd, header + used, sizeof(header) - used, 0);
+    char header[8193]; size_t used = 0;
+    while (used < sizeof(header) - 1) {
+        ssize_t got = recv(fd, header + used, sizeof(header) - 1 - used, 0);
         if (got <= 0) return -1;
         used += (size_t)got;
         for (size_t i = 3; i < used; i++) {
             if (memcmp(header + i - 3, "\r\n\r\n", 4)) continue;
+            header[i - 3] = 0;   // end the header text before reading the status from it
             int status = 0;
-            if (sscanf(header, "HTTP/%*s %d", &status) != 1 || status != 200) return -1;
+            if (sscanf(header, "HTTP/%*d.%*d %d", &status) != 1 || status != 200) return -1;
+            pthread_mutex_lock(&s->lock);
             aw_remux_feed(s->remux, (const uint8_t *)header + i + 1, used - i - 1);
+            pthread_mutex_unlock(&s->lock);
             return 0;
         }
     }

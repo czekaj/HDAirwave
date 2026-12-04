@@ -83,6 +83,7 @@ int aw_remux_available(char *reason, unsigned size) {
 
 // ---- Transport stream conversion ----
 enum { TS = 188, MAX_AUDIO = 8, OUT_RATE = 48000, AC3_SAMPLES = 1536, AC3_BITRATE = 192000 };
+enum { MAX_PES = 1 << 20, DECODER_PADDING = 64, HOLD_PACKETS = 8000, MAP_CAPACITY = 1024 + 64 };
 static const FFLayout stereo = { CHANNEL_ORDER_NATIVE, 2, { 3 }, NULL };
 #define PTS_MASK ((INT64_C(1) << 33) - 1)
 
@@ -103,7 +104,8 @@ struct AWRemux {
     uint8_t section[1024]; size_t sectionLength; int sectionActive;
     Audio audio[MAX_AUDIO]; int audioCount;
     int converted;              // streams announced as AC-3 in the last program map sent; 0 passes AC-4 through
-    int announced; unsigned announcedMask, versionOffset, heldMaps;
+    int announced; unsigned announcedMask, versionOffset;
+    uint8_t held[1024]; size_t heldLength; unsigned heldPackets;   // a program map waiting for its streams to be decided
     uint8_t *out; size_t outLength, outCapacity, outPosition;
     AWRemuxStats stats;
 };
@@ -242,18 +244,19 @@ static int prepareResampler(Audio *a, const FFFrame *frame) {
     return ff.swrInit(a->resampler) >= 0;
 }
 
+static void decodeFailed(AWRemux *r, Audio *a) {
+    r->stats.errors++; a->consecutiveErrors++;
+    // Give up on a stream this decoder can't read, such as an immersive mix, so
+    // the program map can offer the streams that do decode.
+    if ((a->successes == 0 && a->consecutiveErrors >= 3) || a->consecutiveErrors >= 60) a->failed = 1;
+}
+
 static void decodeFrame(AWRemux *r, Audio *a, const uint8_t *data, size_t size) {
     FFPacket *packet = a->packet;
     packet->data = (uint8_t *)data; packet->size = (int)size; packet->pts = packet->dts = FF_NOPTS;
     int sent = ff.sendPacket(a->decoder, packet);
     packet->data = NULL; packet->size = 0;
-    if (sent < 0 && sent != FF_EAGAIN) {
-        r->stats.errors++; a->consecutiveErrors++;
-        // Give up on a stream this decoder can't read, such as an immersive mix, so
-        // the program map can offer the streams that do decode.
-        if ((a->successes == 0 && a->consecutiveErrors >= 3) || a->consecutiveErrors >= 60) a->failed = 1;
-        return;
-    }
+    if (sent < 0 && sent != FF_EAGAIN) { decodeFailed(r, a); return; }
     while (ff.receiveFrame(a->decoder, a->frame) >= 0) {
         FFFrame *frame = a->frame;
         r->stats.decoded++; a->successes++; a->consecutiveErrors = 0;
@@ -278,17 +281,20 @@ static void decodeFrame(AWRemux *r, Audio *a, const uint8_t *data, size_t size) 
 // Anchors buffered samples to the stream clock and resynchronizes after a gap.
 static void anchor(Audio *a, int64_t pts) {
     if (a->hasPTS && a->fifoCount > 0) {
-        int64_t expected = (a->fifoPTS + (int64_t)a->fifoCount * 90000 / OUT_RATE) & PTS_MASK;
-        int64_t drift = (pts - expected) & PTS_MASK;
+        int64_t buffered = (int64_t)a->fifoCount * 90000 / OUT_RATE;
+        int64_t drift = (pts - a->fifoPTS - buffered) & PTS_MASK;
         if (drift > (PTS_MASK >> 1)) drift -= PTS_MASK + 1;
-        if (drift < 9000 && drift > -9000) return;
+        if (drift < 450 && drift > -450) return;   // within 5 ms: keep the running clock
+        // A lost frame or two: keep the buffered samples and follow the stream clock,
+        // so audio doesn't stay early for the rest of the channel.
+        if (drift < 9000 && drift > -9000) { a->fifoPTS = (pts - buffered) & PTS_MASK; return; }
         a->fifoCount = 0;
     }
     a->fifoPTS = pts; a->hasPTS = 1;
 }
 
 static void processPES(AWRemux *r, Audio *a) {
-    const uint8_t *b = a->pes; size_t length = a->pesLength;
+    uint8_t *b = a->pes; size_t length = a->pesLength;
     a->pesLength = 0;
     if (a->failed || length < 9 || b[0] || b[1] || b[2] != 1) return;
     size_t start = 9 + (size_t)b[8];
@@ -299,17 +305,19 @@ static void processPES(AWRemux *r, Audio *a) {
         anchor(a, pts);
     }
     if (!a->hasPTS) return;
+    memset(b + length, 0, DECODER_PADDING);   // the decoder may read a little past a frame
     const uint8_t *p = b + start; size_t left = length - start;
     while (left >= 4 && !a->failed) {
+        // Only complete AC-4 sync frames reach the decoder.
         int sync = p[0] << 8 | p[1];
-        if (sync != 0xAC40 && sync != 0xAC41) { decodeFrame(r, a, p, left); break; }
+        if (sync != 0xAC40 && sync != 0xAC41) { decodeFailed(r, a); break; }
         size_t frameSize = (size_t)(p[2] << 8 | p[3]), header = 4;
         if (frameSize == 0xFFFF) {
             if (left < 7) break;
             frameSize = (size_t)(p[4] << 16 | p[5] << 8 | p[6]); header = 7;
         }
         size_t total = header + frameSize + (sync == 0xAC41 ? 2 : 0);
-        if (total > left) { r->stats.errors++; break; }
+        if (frameSize == 0 || total > left) { decodeFailed(r, a); break; }
         decodeFrame(r, a, p + header, frameSize);
         p += total; left -= total;
     }
@@ -337,7 +345,7 @@ static void setUpStreams(AWRemux *r, const int *pids, int count) {
     for (int i = 0; i < count && !changed; i++) changed = !findAudio(r, pids[i]);
     if (!changed) return;
     for (int i = 0; i < r->audioCount; i++) closeAudio(&r->audio[i]);
-    r->audioCount = 0; r->announced = 0; r->heldMaps = 0;
+    r->audioCount = 0; r->announced = 0; r->heldPackets = 0;
     for (int i = 0; i < count; i++) {
         Audio *a = &r->audio[r->audioCount++];
         if (!openAudio(a, pids[i])) { closeAudio(a); a->pid = pids[i]; a->failed = 1; r->stats.errors++; }
@@ -345,12 +353,28 @@ static void setUpStreams(AWRemux *r, const int *pids, int count) {
     r->stats.streams = (unsigned)count;
 }
 
+// True once every stream has either decoded a frame or been given up on.
+static int streamsDecided(const AWRemux *r) {
+    for (int i = 0; i < r->audioCount; i++) if (!r->audio[i].failed && !r->audio[i].successes) return 0;
+    return 1;
+}
+
+// Finishes a program map section: length, version and checksum. Returns its size.
+static size_t sealSection(const AWRemux *r, uint8_t *output, size_t out, const uint8_t *original) {
+    size_t sectionLength = out + 4 - 3;
+    output[1] = (uint8_t)((original[1] & 0xF0) | ((sectionLength >> 8) & 0x0F)); output[2] = (uint8_t)sectionLength;
+    output[5] = (uint8_t)((original[5] & 0xC1) | ((((original[5] >> 1) + r->versionOffset) & 0x1F) << 1));
+    uint32_t crc = crc32mpeg(output, out);
+    output[out] = (uint8_t)(crc >> 24); output[out + 1] = (uint8_t)(crc >> 16); output[out + 2] = (uint8_t)(crc >> 8); output[out + 3] = (uint8_t)crc;
+    return out + 4;
+}
+
 // Rewrites the program map: AC-4 streams that decode are announced as ATSC AC-3,
 // and streams that can't be decoded are left out so the player picks a working one.
 // Returns 1 with a rewritten section, 0 to send the original, or -1 to hold the map
 // briefly while the first frames show which streams decode.
-static int rewritePMT(AWRemux *r, const uint8_t *s, size_t total, uint8_t *output, size_t *outputLength) {
-    if (total < 16 || s[0] != 0x02) return 0;
+static int rewritePMT(AWRemux *r, const uint8_t *s, size_t total, uint8_t *output, size_t capacity, size_t *outputLength) {
+    if (total < 16 || total > capacity || s[0] != 0x02) return 0;
     size_t programInfo = (size_t)((s[10] & 0x0F) << 8 | s[11]);
     size_t first = 12 + programInfo, end = total - 4;
     if (first > end) return 0;
@@ -358,34 +382,40 @@ static int rewritePMT(AWRemux *r, const uint8_t *s, size_t total, uint8_t *outpu
     for (size_t position = first; position + 5 <= end;) {
         size_t infoLength = (size_t)((s[position + 3] & 0x0F) << 8 | s[position + 4]);
         if (position + 5 + infoLength > end) return 0;
-        if (isAC4(s[position], s + position + 5, infoLength) && count < MAX_AUDIO)
-            pids[count++] = (s[position + 1] & 0x1F) << 8 | s[position + 2];
+        if (isAC4(s[position], s + position + 5, infoLength)) {
+            int pid = (s[position + 1] & 0x1F) << 8 | s[position + 2], known = 0;
+            for (int i = 0; i < count; i++) known |= pids[i] == pid;
+            if (!known && count < MAX_AUDIO) pids[count++] = pid;
+        }
         position += 5 + infoLength;
     }
-    if (!count) { r->converted = 0; return 0; }
     setUpStreams(r, pids, count);
+    if (!count) { r->converted = 0; r->stats.working = 0; return 0; }
 
-    int decided = 1; unsigned mask = 0;
-    for (int i = 0; i < r->audioCount; i++) {
-        Audio *a = &r->audio[i];
-        if (!a->failed && !a->successes) decided = 0;
-        if (!a->failed) mask |= 1u << i;
-    }
-    if (!decided && !r->announced && r->heldMaps++ < 20) return -1;
-    if (!mask) { r->converted = 0; r->stats.working = 0; return 0; }
+    unsigned mask = 0;
+    for (int i = 0; i < r->audioCount; i++) if (!r->audio[i].failed) mask |= 1u << i;
+    if (!streamsDecided(r) && !r->announced && r->heldPackets < HOLD_PACKETS) return -1;
+    // A changed set of working streams needs a new version, or the player ignores the map.
     if (r->announced && mask != r->announcedMask) r->versionOffset++;
     r->announced = 1; r->announcedMask = mask;
+    if (!mask) {
+        r->converted = 0; r->stats.working = 0;
+        if (!r->versionOffset) return 0;
+        memcpy(output, s, end);
+        *outputLength = sealSection(r, output, end, s);
+        return 1;
+    }
 
     size_t out = first;
     memcpy(output, s, first);
-    output[5] = (uint8_t)((s[5] & 0xC1) | ((((s[5] >> 1) + r->versionOffset) & 0x1F) << 1));
-    int converted = 0;
+    int converted = 0; unsigned written = 0;
     for (size_t position = first; position + 5 <= end;) {
         size_t infoLength = (size_t)((s[position + 3] & 0x0F) << 8 | s[position + 4]);
         const uint8_t *info = s + position + 5;
         int pid = (s[position + 1] & 0x1F) << 8 | s[position + 2];
         Audio *a = isAC4(s[position], info, infoLength) ? findAudio(r, pid) : NULL;
-        if (a && !a->failed) {
+        unsigned bit = a ? 1u << (a - r->audio) : 0;
+        if (a && !a->failed && !(written & bit)) {
             uint8_t descriptors[256]; size_t used = 6;
             memcpy(descriptors, "\x05\x04" "AC-3", 6);
             for (size_t i = 0; i + 2 <= infoLength; i += 2 + info[i + 1]) {
@@ -393,30 +423,36 @@ static int rewritePMT(AWRemux *r, const uint8_t *s, size_t total, uint8_t *outpu
                 if (i + 2 + size > infoLength) break;
                 if (info[i] == 0x0A && used + 2 + size <= sizeof(descriptors)) { memcpy(descriptors + used, info + i, 2 + size); used += 2 + size; }
             }
+            if (out + 5 + used + 4 > capacity) return 0;
             output[out] = 0x81; output[out + 1] = s[position + 1]; output[out + 2] = s[position + 2];
             output[out + 3] = (uint8_t)(0xF0 | (used >> 8)); output[out + 4] = (uint8_t)used;
             memcpy(output + out + 5, descriptors, used); out += 5 + used;
-            converted++;
+            converted++; written |= bit;
         } else if (!a) {
+            if (out + 5 + infoLength + 4 > capacity) return 0;
             memcpy(output + out, s + position, 5 + infoLength); out += 5 + infoLength;
         }
         position += 5 + infoLength;
     }
-    size_t sectionLength = out + 4 - 3;
-    output[1] = (uint8_t)((s[1] & 0xF0) | ((sectionLength >> 8) & 0x0F)); output[2] = (uint8_t)sectionLength;
-    uint32_t crc = crc32mpeg(output, out);
-    output[out] = (uint8_t)(crc >> 24); output[out + 1] = (uint8_t)(crc >> 16); output[out + 2] = (uint8_t)(crc >> 8); output[out + 3] = (uint8_t)crc;
-    *outputLength = out + 4;
+    *outputLength = sealSection(r, output, out, s);
     r->converted = converted; r->stats.working = (unsigned)converted;
     return 1;
 }
 
-static void finishSection(AWRemux *r) {
-    uint8_t rewritten[1100]; size_t length = 0;
-    int result = ff.ok ? rewritePMT(r, r->section, r->sectionLength, rewritten, &length) : 0;
-    if (result == 1 && length <= TS - 5) packetize(r, r->pmtPID, &r->pmtContinuity, rewritten, length, 1);
-    else if (result >= 0) { r->converted = 0; emit(r, r->pmtPackets, r->pmtPacketsLength); }
-    r->pmtPacketsLength = 0; r->sectionActive = 0;
+// Sends the program map for a section, or keeps the section until its audio streams
+// are decided. `held` is set when the section is the one already being kept.
+static void sendMap(AWRemux *r, const uint8_t *section, size_t size, int held) {
+    uint8_t rewritten[MAP_CAPACITY]; size_t length = 0;
+    int result = ff.ok ? rewritePMT(r, section, size, rewritten, sizeof(rewritten), &length) : 0;
+    if (result < 0) {
+        if (!held) { if (!r->heldLength) r->heldPackets = 0; memcpy(r->held, section, size); r->heldLength = size; }
+        return;
+    }
+    r->heldLength = 0;
+    if (result == 1) { packetize(r, r->pmtPID, &r->pmtContinuity, rewritten, length, 1); return; }
+    r->converted = 0;
+    if (held) packetize(r, r->pmtPID, &r->pmtContinuity, section, size, 1);
+    else emit(r, r->pmtPackets, r->pmtPacketsLength);
 }
 
 static void handlePMT(AWRemux *r, const uint8_t *packet, const uint8_t *payload, size_t size) {
@@ -436,8 +472,21 @@ static void handlePMT(AWRemux *r, const uint8_t *packet, const uint8_t *payload,
     if (r->sectionLength >= 3) {
         size_t need = 3 + (size_t)((r->section[1] & 0x0F) << 8 | r->section[2]);
         if (need > sizeof(r->section)) { emit(r, r->pmtPackets, r->pmtPacketsLength); r->pmtPacketsLength = 0; r->sectionActive = 0; return; }
-        if (r->sectionLength >= need) { r->sectionLength = need; finishSection(r); }
+        if (r->sectionLength >= need) {
+            sendMap(r, r->section, need, 0);
+            r->pmtPacketsLength = 0; r->sectionActive = 0;
+        }
     }
+}
+
+// Keeps the program clock when it rides on an audio packet that is being replaced.
+static void emitClock(AWRemux *r, const Audio *a, const uint8_t *packet) {
+    uint8_t clock[TS]; memset(clock, 0xFF, TS);
+    clock[0] = 0x47; clock[1] = packet[1] & 0x1F; clock[2] = packet[2];
+    clock[3] = (uint8_t)(0x20 | ((a->continuity - 1) & 0x0F));   // no payload: repeats the last counter
+    clock[4] = TS - 5; clock[5] = packet[5] & 0x90;
+    memcpy(clock + 6, packet + 6, 6);
+    emit(r, clock, TS);
 }
 
 static void handlePacket(AWRemux *r, const uint8_t *packet) {
@@ -447,6 +496,10 @@ static void handlePacket(AWRemux *r, const uint8_t *packet) {
     if (control & 2) offset += 1 + (size_t)packet[4];
     const uint8_t *payload = packet + offset;
     size_t size = offset < TS && (control & 1) ? TS - offset : 0;
+
+    // A held program map goes out as soon as the streams are decided, or after about
+    // 1.5 MB of stream, so a silent or missing audio stream can't stall the channel.
+    if (r->heldLength && (++r->heldPackets >= HOLD_PACKETS || streamsDecided(r))) sendMap(r, r->held, r->heldLength, 1);
 
     if (pid == 0 && (packet[1] & 0x40) && size > 1) {
         size_t pointer = payload[0];
@@ -461,15 +514,17 @@ static void handlePacket(AWRemux *r, const uint8_t *packet) {
     }
     if (pid == r->pmtPID && r->pmtPID > 0) { if (size) handlePMT(r, packet, payload, size); else emit(r, packet, TS); return; }
     Audio *a = findAudio(r, pid);
-    if (!a) { emit(r, packet, TS); return; }
-    // A stream left out of the program map is dropped. When no stream converts,
-    // the original AC-4 passes through untouched.
-    if (a->failed) { if (!r->converted) emit(r, packet, TS); return; }
-    if (!size) return;
+    // When no stream converts, the original AC-4 passes through untouched.
+    if (!a || (a->failed && !r->converted)) { emit(r, packet, TS); return; }
+    if ((control & 2) && packet[4] >= 7 && (packet[5] & 0x10)) emitClock(r, a, packet);
+    // A stream left out of the program map is dropped.
+    if (a->failed || !size) return;
     if (packet[1] & 0x40) {
         if (a->pesLength) processPES(r, a);
     } else if (!a->pesLength) return;
-    if (!grow(&a->pes, &a->pesCapacity, a->pesLength + size)) return;
+    // An audio packet that never ends is discarded instead of growing without limit.
+    if (a->pesLength + size > MAX_PES) { a->pesLength = 0; decodeFailed(r, a); return; }
+    if (!grow(&a->pes, &a->pesCapacity, a->pesLength + size + DECODER_PADDING)) { a->pesLength = 0; return; }
     memcpy(a->pes + a->pesLength, payload, size); a->pesLength += size;
     if (a->pesLength >= 6) {
         size_t declared = (size_t)(a->pes[4] << 8 | a->pes[5]);
@@ -507,7 +562,7 @@ void aw_remux_feed(AWRemux *r, const uint8_t *data, size_t size) {
 size_t aw_remux_read(AWRemux *r, uint8_t *output, size_t capacity) {
     if (!r) return 0;
     size_t available = r->outLength - r->outPosition, take = available < capacity ? available : capacity;
-    memcpy(output, r->out + r->outPosition, take); r->outPosition += take;
+    if (take) { memcpy(output, r->out + r->outPosition, take); r->outPosition += take; }
     return take;
 }
 

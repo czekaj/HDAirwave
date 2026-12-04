@@ -121,6 +121,9 @@ and the conversion uses a small fraction of one CPU core.
   then offers only the tracks that do decode, usually a stereo track. Stations
   sometimes label that track with another language.
 - When there is no sound, the video shows a short note saying why.
+- The decoder runs inside HDAirwave and reads audio that arrives from your tuner
+  over your local network. HDAirwave passes it only complete AC-4 frames, but it
+  cannot guard against faults inside the decoder itself.
 
 ## Development
 
