@@ -35,6 +35,7 @@ struct PlayerControls: View {
                 } else if model.player.state == .playing {
                     StatusPill(text: model.isDemo ? "SAMPLE" : "LIVE")
                 }
+                if let channel = model.selectedChannel { SignalButton(monitor: model.signal, channel: channel, showing: $model.showingSignal) }
                 volumeControls
                 trackMenu
                 CaptionMenu(player: model.player)

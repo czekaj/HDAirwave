@@ -66,7 +66,9 @@ struct ChannelLogo: View {
             if let image {
                 Image(nsImage: image).resizable().scaledToFit().padding(size * 0.09)
             } else {
-                Text(channel.number).font(.system(size: size * 0.3, weight: .semibold, design: .rounded)).foregroundStyle(Theme.accent)
+                // Without a logo, show the station's short name. The channel number is always shown beside it.
+                Text(channel.monogram).font(.system(size: size * (channel.monogram.count > 3 ? 0.25 : 0.3), weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.accent).lineLimit(1).minimumScaleFactor(0.7)
             }
         }.frame(width: size, height: size).accessibilityHidden(true)
             .task(id: url) {

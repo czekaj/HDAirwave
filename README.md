@@ -1,23 +1,94 @@
-# HDAirwave
+<p align="center">
+  <img src="docs/icon.png" width="128" height="128" alt="HDAirwave app icon">
+</p>
 
-A native macOS live TV player for [HDHomeRun](https://www.silicondust.com/hdhomerun/)
-tuners: channel list, program guide, Mini Player, captions, and sound on
-NextGen TV (ATSC 3.0) channels. SwiftUI interface, AppKit video surface, LibVLC playback.
+<h1 align="center">HDAirwave</h1>
 
-HDAirwave is an independent open-source project. It is not affiliated with or
-endorsed by SiliconDust. HDHomeRun is a trademark of SiliconDust USA, Inc.
+<p align="center">
+  <strong>Live TV from your HDHomeRun, in a native Mac app.</strong><br>
+  Your channels, a program guide, a floating Mini Player, captions, signal readings,<br>
+  and sound on NextGen TV channels.
+</p>
 
-## Requirements
+<p align="center">
+  <a href="https://github.com/czekaj/HDAirwave/actions/workflows/ci.yml"><img src="https://github.com/czekaj/HDAirwave/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-black" alt="macOS 14 or later">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+</p>
 
-- macOS 14 or later.
+<p align="center">
+  <img src="docs/screenshots/player.png" width="900" alt="HDAirwave playing a channel, with the channel list on the left and favorites below the video">
+</p>
+
+## What you get
+
+### Your channels, ready to watch
+
+Every channel your tuner receives, in channel-number order, with station logos and
+what's on right now. Find a channel by name or number, keep favorites one click
+away, and jump back to the last 20 channels you watched. Change channels with the
+arrow keys.
+
+### A program guide for the whole day
+
+<p align="center">
+  <img src="docs/screenshots/guide.png" width="900" alt="The program guide: channels down the side and a three-hour timeline of programs">
+</p>
+
+See what's on now and next across all your channels on a three-hour timeline, with
+episode details and artwork. Select any program to read more or start watching.
+
+### Signal you can see
+
+<p align="center">
+  <img src="docs/screenshots/signal.png" width="900" alt="The signal panel showing signal strength, signal quality and symbol quality with a chart over time">
+</p>
+
+Every channel in the list shows how well your tuner receives it. While you watch,
+the signal button shows live signal strength, signal quality and symbol quality, and
+charts them over the last half hour, which makes it easy to see whether moving the
+antenna helped.
+
+### A Mini Player that stays with you
+
+<p align="center">
+  <img src="docs/screenshots/mini-player.png" width="448" alt="The Mini Player: a small floating video window with the program name and controls">
+</p>
+
+Keep TV on in a small window that floats above your other apps and follows you
+across Spaces. Switching between the Mini Player and the main window never
+interrupts the picture.
+
+### Sound on NextGen TV
+
+NextGen TV (ATSC 3.0) channels use Dolby AC-4 audio, which most Mac players can't
+play. HDAirwave converts it as you watch, so those channels have sound.
+[How it works](#nextgen-tv-atsc-30-audio).
+
+### And the details
+
+- Closed captions (CEA-608/708) and subtitle tracks, with a choice of caption service.
+- Audio track selection, volume, mute, full screen, and keep-on-top.
+- Smooth playback of interlaced broadcasts.
+- Adjustable buffering, from 250 ms to 1.5 s.
+- A [keyboard shortcut](#keyboard-shortcuts) for everything you do often.
+
+Channels with copy protection (DRM) can't be played and are marked as
+copy-protected. HDAirwave plays live TV; it does not record, and pause holds the
+live stream only briefly.
+
+## Get started
+
+You need:
+
+- A Mac with macOS 14 or later.
 - An HDHomeRun tuner on your local network.
-- [VLC 3](https://www.videolan.org/vlc/) in `/Applications`. HDAirwave plays video
-  through VLC's engine.
-- Xcode 16 or later, or the Swift 6 command line tools, to build.
+- [VLC 3](https://www.videolan.org/vlc/) in your Applications folder. HDAirwave
+  plays video with VLC's engine.
+- Xcode 16 or later, or the Swift 6 command line tools, to build the app.
 - For sound on NextGen TV channels: the HDHomeRun app from the Mac App Store.
-  See [NextGen TV audio](#nextgen-tv-atsc-30-audio).
 
-## Build and run
+Build and open the app:
 
 ```sh
 git clone https://github.com/czekaj/HDAirwave.git
@@ -36,24 +107,7 @@ The build copies VLC's runtime from `/Applications/VLC.app` into the app and sig
 it locally (ad hoc). Pass `--vlc /path/to/VLC.app` for another location, or
 `--external-vlc` to load VLC from `/Applications` at launch without copying it.
 
-## Features
-
-- Searchable channel list in natural channel-number order, with favorites and the
-  last 20 channels watched.
-- Program guide with a three-hour timeline, what's on now and next, episode
-  details, artwork and station logos.
-- Mini Player: a small floating window that stays above other apps and follows you across Spaces.
-  The stream keeps playing when you switch between it and the main window.
-- Broadcast closed captions (CEA-608/708) and subtitle tracks.
-- Sound on NextGen TV channels, by converting their Dolby AC-4 audio while you watch.
-- Audio track selection, volume, mute, full screen, keep-on-top, and deinterlacing.
-- Adjustable buffering: 250 ms to 1.5 s.
-
-Limits: channels with content protection (DRM) can't be played and are shown as
-protected. There is no recording, and pause holds the live stream only briefly;
-it is not a DVR.
-
-## Keyboard
+## Keyboard shortcuts
 
 | Key | Action |
 | --- | --- |
@@ -75,35 +129,60 @@ the main window. Closing the Mini Player stops playback.
 
 ## What HDAirwave connects to
 
-- **Your tuner**, only after you click Connect: `/discover.json` and `/lineup.json`
-  for the device and channel list, then the stream of the channel you choose.
-  Stopping playback or quitting closes the stream and frees the tuner. No tuner
-  settings are changed.
-- **SiliconDust's guide service**, when **Show program guide and channel logos** is on in Settings:
-  listings from `https://api.hdhomerun.com/api/guide`, requested with the device
-  token your tuner provides, plus the logo and artwork images those listings link
-  to. The token stays in memory and is never saved. Turn the setting off to stop
-  these requests.
+- **Your tuner**, only after you click Connect:
+  - `/discover.json` and `/lineup.json` for the device and channel list.
+  - The stream of the channel you choose. Stopping playback or quitting closes the
+    stream and frees the tuner.
+  - `/status.json` every two seconds while a channel plays, to read its signal.
 
-Nothing else. There is no account, analytics, or cloud discovery. Preferences,
-favorites and recent channels are stored on your Mac in the
-`io.github.czekaj.HDAirwave` defaults domain.
+  No tuner settings are changed.
+- **SiliconDust's guide service**, when **Show program guide and channel logos** is
+  on in Settings: listings from `https://api.hdhomerun.com/api/guide`, requested
+  with the device token your tuner provides, plus the logo and artwork images those
+  listings link to. The token stays in memory and is never saved. Turn the setting
+  off to stop these requests.
 
-## Program guide
+Nothing else. Preferences, favorites and recently watched channels are stored on
+your Mac in the `io.github.czekaj.HDAirwave` defaults domain.
+
+## How it works
+
+### Program guide
 
 The guide loads four hours of listings at a time and fetches more as you move
 through the timeline. What's on now refreshes every 30 minutes. Listings are kept
 in memory only. Whether a guide is available depends on SiliconDust's service for
 your tuner.
 
-## Captions
+### Captions
 
-**CC** in the main window or the Mini Player turns broadcast captions on or off and picks a caption
-service; **C** toggles them. Captions come inside the channel's video, so what is
-available depends on the broadcast. If you turn captions on before the channel
-sends any, they appear once it does. The choice carries across channels.
+**CC** in the main window or the Mini Player turns broadcast captions on or off and
+picks a caption service; **C** toggles them. Captions come inside the channel's
+video, so what is available depends on the broadcast. If you turn captions on
+before the channel sends any, they appear once it does. The choice carries across
+channels.
 
-## NextGen TV (ATSC 3.0) audio
+### Signal
+
+HDHomeRun tuners report three percentages:
+
+- **Signal strength**: the raw power of the broadcast at the tuner.
+- **Signal quality**: how cleanly the broadcast can be read. This predicts a clean
+  picture best.
+- **Symbol quality**: how much of the data arrives without errors. Below 100%, the
+  picture breaks up.
+
+The bars in the channel list come from the channel list your tuner provides, as it
+last measured each channel; **⌘R** reloads them. They fill by signal quality, and
+turn amber when reception is marginal (quality under 70% or strength under 75%) or
+orange when it is weak (quality or strength under 50%). Channels the tuner has no
+measurement for show no bars.
+
+While a channel plays, HDAirwave reads live values from the tuner every two
+seconds. The signal button in the player controls opens the current readings and a
+chart of the last 30 minutes; move the pointer over the chart to read any moment.
+
+### NextGen TV (ATSC 3.0) audio
 
 NextGen TV channels carry Dolby AC-4 audio, which neither VLC 3 nor macOS can
 decode. For these channels (lineup `AudioCodec` of `AC4`) HDAirwave reads the
@@ -133,9 +212,9 @@ python3 scripts/build-app.py --debug
 open build/HDAirwave.app --args --demo
 ```
 
-`--demo` shows sample channels and listings and never contacts a tuner or the
-guide service. Add `--sample /absolute/path/to/file.ts` to play a local transport
-stream through the sample channels.
+`--demo` shows sample channels, listings and signal readings and never contacts a
+tuner or the guide service. Add `--sample /absolute/path/to/file.ts` to play a
+local transport stream through the sample channels.
 
 Tests and checks must never contact a real tuner or the guide service. Unit tests
 use a mock transport; playback checks use local files.
@@ -164,10 +243,24 @@ Options:
 For a manual check against a real tuner, `--stream-duration 20` asks the tuner to
 end each stream after 20 seconds.
 
+### Screenshots
+
+The screenshots in this README show sample channels and a generated video. To
+remake them after a change to the interface:
+
+```sh
+ffmpeg -f lavfi -i "gradients=s=1920x1080:c0=0x0b1d3a:c1=0xff7a59:c2=0xffd27d:c3=0x2ec4b6:n=4:speed=0.015:rate=30" \
+  -f lavfi -i anullsrc=r=48000:cl=stereo -t 60 -c:v mpeg2video -b:v 8M -c:a ac3 -f mpegts /tmp/hdairwave-sample.ts
+build/HDAirwave.app/Contents/MacOS/HDAirwave --screenshots /tmp/hdairwave-shots --sample /tmp/hdairwave-sample.ts
+```
+
+The app opens each view in turn, saves `player.png`, `signal.png`, `guide.png`,
+`settings.png` and `mini-player.png`, and quits. It captures only its own windows.
+
 ### Source layout
 
-- `Sources/HDAirwaveCore`: tuner and guide clients, channel and guide models. No UI,
-  fully unit-tested.
+- `Sources/HDAirwaveCore`: tuner and guide clients, channel, guide and signal
+  models. No UI, fully unit-tested.
 - `Sources/VLCBridge`: a small C bridge that loads LibVLC 3 at runtime, and the
   AC-4 to AC-3 transport stream converter (`AC4Remux.c`).
 - `Sources/HDAirwave`: SwiftUI views, app state, windows and playback control.
@@ -182,6 +275,9 @@ switched away from.
 HDAirwave is released under the [MIT License](LICENSE). VLC, which the built app
 loads or bundles, has its own licenses; see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) before distributing a built app.
+
+HDAirwave is an independent open-source project. It is not affiliated with or
+endorsed by SiliconDust. HDHomeRun is a trademark of SiliconDust USA, Inc.
 
 References: [HDHomeRun HTTP API](https://info.hdhomerun.com/info/http_api),
 [HDHomeRun guide API](https://github.com/Silicondust/documentation/wiki/Guide-API-Guide),

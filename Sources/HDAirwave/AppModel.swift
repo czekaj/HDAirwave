@@ -14,6 +14,7 @@ final class AppModel: ObservableObject {
     static let shared = AppModel()
     let player = PlaybackController()
     let guide: GuideController
+    let signal = SignalMonitor()
     lazy var miniPlayer = MiniPlayerWindowController(model: self)
     weak var mainWindow: NSWindow?
     var openMainWindow: (() -> Void)?
@@ -31,6 +32,7 @@ final class AppModel: ObservableObject {
     @Published var search = ""
     @Published var filter: ChannelFilter = .all
     @Published var showingSettings = false
+    @Published var showingSignal = false
     @Published var sidebarVisible = true
     @Published var alwaysOnTop = false { didSet { mainWindow?.level = alwaysOnTop ? .floating : .normal } }
     @Published var isFullScreen = false
@@ -49,15 +51,16 @@ final class AppModel: ObservableObject {
 
     init() {
         let args = ProcessInfo.processInfo.arguments
-        isDemo = args.contains("--demo") || args.contains("--playback-check")
-        guide = GuideController(isPreview: args.contains("--demo") || args.contains("--playback-check"))
+        isDemo = args.contains("--demo") || args.contains("--playback-check") || args.contains("--screenshots")
+        guide = GuideController(isPreview: isDemo)
         if let index = args.firstIndex(of: "--stream-duration"), args.indices.contains(index + 1),
            let seconds = Int(args[index + 1]), (1...60).contains(seconds) { streamDuration = seconds }
         else { streamDuration = nil }
         if let i = args.firstIndex(of: "--sample"), args.indices.contains(i + 1) {
             demoURL = URL(fileURLWithPath: args[i + 1])
         } else { demoURL = nil }
-        address = UserDefaults.standard.string(forKey: "tunerAddress") ?? TunerClient.defaultAddress
+        // Demo mode never shows the saved tuner address, so screenshots and demos stay generic.
+        address = isDemo ? TunerClient.defaultAddress : UserDefaults.standard.string(forKey: "tunerAddress") ?? TunerClient.defaultAddress
         let storedBuffer = UserDefaults.standard.integer(forKey: "buffering")
         buffering = [250, 500, 1000, 1500].contains(storedBuffer) ? storedBuffer : 500
         player.cachingMilliseconds = buffering
@@ -72,10 +75,16 @@ final class AppModel: ObservableObject {
             let entries = [("2.1", "Channel Two"), ("4.1", "City News 4"), ("5.1", "Bay Five"), ("7.1", "Seven Live"), ("9.1", "Public Nine"), ("11.1", "Metro 11"), ("20.1", "Local 20"), ("44.1", "Classic 44")]
             // --ac4 marks the sample as an ATSC 3.0 recording whose AC-4 audio needs conversion.
             let audio = args.contains("--ac4") ? "AC4" : nil
-            channels = entries.map { Channel(number: $0.0, name: $0.1, streamURL: sample, isHD: true, audioCodec: audio) }
+            let signals = [(100, 98), (95, 92), (88, 82), (100, 100), (83, 66), (75, 72), (69, 51), (100, 98)]
+            channels = zip(entries, signals).map { Channel(number: $0.0, name: $0.1, streamURL: sample, isHD: true, audioCodec: audio, signal: Signal(strength: $1.0, quality: $1.1)) }
             library.toggleFavorite(channels[0]); library.toggleFavorite(channels[4])
             device = TunerDevice(name: "Preview", model: "Local sample")
             guide.loadPreview(channels: channels)
+        }
+        signal.start { [weak self] in
+            guard let self, let channel = self.selectedChannel, self.player.state == .playing || self.player.state == .paused,
+                  self.isDemo || self.connectedURL != nil else { return nil }
+            return SignalMonitor.Source(channel: channel, tuner: self.isDemo ? nil : self.connectedURL)
         }
     }
 

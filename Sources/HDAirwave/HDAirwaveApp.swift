@@ -54,6 +54,7 @@ struct HDAirwaveApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var keyboardMonitor: Any?
     private var playbackCheck: PlaybackCheck?
+    private var screenshots: ScreenshotMaker?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -81,6 +82,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.arguments.contains("--playback-check") {
             playbackCheck = PlaybackCheck(model: .shared)
             playbackCheck?.start()
+        }
+        let args = ProcessInfo.processInfo.arguments
+        if let index = args.firstIndex(of: "--screenshots"), args.indices.contains(index + 1) {
+            screenshots = ScreenshotMaker(model: .shared, folder: URL(fileURLWithPath: args[index + 1]))
+            screenshots?.start()
         }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !AppModel.shared.miniPlayerVisible }

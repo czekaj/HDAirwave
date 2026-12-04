@@ -162,9 +162,14 @@ struct ChannelRow: View {
                         }
                     }
                     Spacer(minLength: 0)
+                    if let signal = channel.signal {
+                        SignalBars(signal: signal)
+                            .help("Signal strength \(signal.strength)%, quality \(signal.quality)%, as your tuner last measured it")
+                    }
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).disabled(channel.isProtected)
                 .accessibilityLabel("Watch \(channel.name), channel \(channel.number)")
+                .accessibilityValue(channel.signal.map { "Signal quality \($0.quality) percent" } ?? "")
                 .help(channel.isProtected ? "This channel is copy-protected (DRM). Watch it in the HDHomeRun app." : "Watch \(channel.name)")
             Button(action: favoriteAction) {
                 Image(systemName: favorite ? "star.fill" : "star")

@@ -42,6 +42,10 @@ final class HDAirwaveCoreTests: XCTestCase {
         XCTAssertEqual(sorted.map(\.number), ["2.1", "2.2", "2.10", "7", "10.1"])
         XCTAssertTrue(channel("2.1").matches("STATION")); XCTAssertTrue(channel("2.1").matches("2.1"))
         XCTAssertFalse(channel("2.1").matches("unknown"))
+        let names = ["KRON-HD": "KRON", "City News 4": "CN4", "Bounce": "BOU", "KQED+": "KQED", "日本 テレビ": "日テ", "--": "7.1"]
+        for (name, expected) in names {
+            XCTAssertEqual(Channel(number: "7.1", name: name, streamURL: URL(string: "http://tuner.test/auto/v7.1")!).monogram, expected, name)
+        }
     }
 
     func testFavoriteOverrideAndRecentHistoryPersist() throws {
@@ -87,6 +91,34 @@ final class HDAirwaveCoreTests: XCTestCase {
         let result = try await client.load(from: URL(string: "http://hdhomerun.local")!)
         XCTAssertEqual(result.channels.first?.streamURL.host, "192.0.2.10")
         XCTAssertEqual(result.device.baseURL?.host, "192.0.2.10")
+    }
+
+    func testReadsSignalFromChannelListAndTunerStatus() async throws {
+        let channels = try JSONDecoder().decode([Channel].self, from: Data("""
+        [{"GuideNumber":"4.1","GuideName":"Four","URL":"http://tuner.test:5004/auto/v4.1","SignalStrength":83,"SignalQuality":66},
+        {"GuideNumber":"104.1","GuideName":"NextGen","URL":"http://tuner.test:5004/auto/v104.1"}]
+        """.utf8))
+        XCTAssertEqual(channels[0].signal, Signal(strength: 83, quality: 66)); XCTAssertNil(channels[1].signal)
+        XCTAssertEqual(try JSONDecoder().decode([Channel].self, from: JSONEncoder().encode(channels)), channels)
+
+        // The tuner's status page: one tuner on 4.1, one idle. Read through the mock transport only.
+        let statuses = try await mockClient(lineup: """
+        [{"Resource":"tuner0","VctNumber":"4.1","VctName":"Four","Frequency":599000000,"SignalStrengthPercent":100,"SignalQualityPercent":72,"SymbolQualityPercent":100,"TargetIP":"192.0.2.20"},
+        {"Resource":"tuner1"}]
+        """).status(from: URL(string: "http://tuner.test")!)
+        XCTAssertEqual(statuses.signal(forChannel: "4.1"), Signal(strength: 100, quality: 72, symbolQuality: 100))
+        XCTAssertNil(statuses.signal(forChannel: "5.1")); XCTAssertNil(statuses[1].signal)
+        do { _ = try await mockClient(lineup: "<html>").status(from: URL(string: "http://tuner.test")!); XCTFail("Must fail") }
+        catch { XCTAssertEqual(error as? TunerError, .invalidResponse) }
+    }
+
+    func testSignalLevelFollowsQualityAndLostData() {
+        XCTAssertEqual(Signal(strength: 100, quality: 98).level, .good)
+        XCTAssertEqual(Signal(strength: 69, quality: 98).level, .fair)
+        XCTAssertEqual(Signal(strength: 100, quality: 66).level, .fair)
+        XCTAssertEqual(Signal(strength: 100, quality: 45).level, .poor)
+        XCTAssertEqual(Signal(strength: 100, quality: 98, symbolQuality: 92).level, .poor)
+        XCTAssertEqual(Signal(strength: 140, quality: -3).strength, 100); XCTAssertEqual(Signal(strength: 140, quality: -3).quality, 0)
     }
 
     func testRejectsInvalidEmptyAndHTTPErrorLineups() async {

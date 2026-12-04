@@ -58,6 +58,13 @@ public struct TunerClient: Sendable {
         return TunerLineup(device: info, channels: Channel.sorted(channels))
     }
 
+    /// What each tuner is doing right now, including the signal of channels being watched.
+    public func status(from baseURL: URL) async throws -> [TunerStatus] {
+        let data = try await fetch(baseURL.appendingPathComponent("status.json"))
+        guard let decoded = try? JSONDecoder().decode([TunerStatus].self, from: data) else { throw TunerError.invalidResponse }
+        return decoded
+    }
+
     private func deviceInfo(from baseURL: URL) async -> TunerDevice {
         if let data = try? await fetch(baseURL.appendingPathComponent("discover.json")),
            let info = try? JSONDecoder().decode(TunerDevice.self, from: data) { return info }
