@@ -41,8 +41,8 @@ struct ContentView: View {
                 if model.miniPlayerVisible {
                     VStack(spacing: 16) {
                         Image(systemName: "pip").font(.system(size: 34, weight: .light)).foregroundStyle(Theme.accent)
-                        Text("Playing in the mini-player").font(.system(size: 20, weight: .medium))
-                        Button("Bring video back") { model.miniPlayer.restore() }.buttonStyle(AccentButtonStyle())
+                        Text("Playing in Mini Player").font(.system(size: 20, weight: .medium))
+                        Button("Return to main window") { model.miniPlayer.restore() }.buttonStyle(AccentButtonStyle())
                     }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.background)
                 } else if model.selectedChannel == nil || model.player.state == .stopped {
                     welcome
@@ -79,10 +79,10 @@ struct ContentView: View {
                     Image(systemName: "antenna.radiowaves.left.and.right")
                         .font(.system(size: 31, weight: .ultraLight)).foregroundStyle(Theme.accent)
                 }.padding(.bottom, 24)
-                Text(model.channels.isEmpty ? "Good TV. Great company." : "Your next channel awaits.")
+                Text(model.channels.isEmpty ? "Connect your HDHomeRun" : model.selectedChannel == nil ? "Choose a channel" : "Playback stopped")
                     .font(.system(size: 29, weight: .medium)).tracking(-1.0)
                 if model.channels.isEmpty {
-                    Text("Your HDHomeRun, with a fresh point of view.")
+                    Text("Enter your tuner's address to load your channels.")
                         .font(.system(size: 12)).foregroundStyle(Theme.muted).padding(.top, 11)
                 }
                 if model.channels.isEmpty { connectionForm.padding(.top, 28) }
@@ -92,7 +92,7 @@ struct ContentView: View {
                 } else {
                     HStack(spacing: 6) {
                         Image(systemName: "arrow.left")
-                        Text("Pick a channel from the sidebar")
+                        Text("Select one in the channel list, or press ⌘F to find one")
                     }.font(.system(size: 11)).foregroundStyle(Theme.accent.opacity(0.7)).padding(.top, 28)
                 }
             }.padding(30).frame(maxWidth: 650)
@@ -122,7 +122,7 @@ struct ContentView: View {
                     .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 420)
             }
             if let error = model.player.engineError {
-                Text("Playback engine unavailable. Choose VLC in Settings.").font(.system(size: 11)).foregroundStyle(Theme.muted).help(error)
+                Text("HDAirwave needs VLC 3 to play video. Choose it in Settings.").font(.system(size: 11)).foregroundStyle(Theme.muted).help(error)
                 Button("Open Settings") { model.showingSettings = true }.buttonStyle(.plain).foregroundStyle(Theme.accent)
             }
         }
@@ -138,7 +138,7 @@ struct ContentView: View {
         case .failed(let message):
             VStack(spacing: 15) {
                 Image(systemName: "antenna.radiowaves.left.and.right.slash").font(.system(size: 27, weight: .light)).foregroundStyle(Theme.muted)
-                Text("Let's reconnect.").font(.system(size: 23, weight: .medium)).tracking(-0.5)
+                Text("Can't play this channel").font(.system(size: 23, weight: .medium)).tracking(-0.5)
                 Text(message).font(.system(size: 12)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).lineSpacing(4).frame(maxWidth: 340)
                 Button { model.player.retry() } label: { Label("Try again", systemImage: "arrow.clockwise") }.buttonStyle(AccentButtonStyle())
             }.padding(35).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.background.opacity(0.97))
@@ -154,7 +154,7 @@ struct ContentView: View {
     private var quickTune: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("THE USUALS").font(.system(size: 9, weight: .semibold)).tracking(1.6).foregroundStyle(Theme.muted)
+                Text("FAVORITES").font(.system(size: 9, weight: .semibold)).tracking(1.6).foregroundStyle(Theme.muted)
                 Spacer()
                 if !model.favoriteChannels.isEmpty {
                     Button { model.filter = .favorites; model.sidebarVisible = true } label: {
@@ -165,9 +165,9 @@ struct ContentView: View {
             if model.favoriteChannels.isEmpty {
                 HStack(spacing: 12) {
                     Image(systemName: "star").font(.system(size: 16, weight: .light)).foregroundStyle(Theme.accent.opacity(0.65))
-                    Text("Your favorites, one click away.").font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.7))
+                    Text("No favorites yet").font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.7))
                     Spacer()
-                    Text("Star a channel to pin it here").font(.system(size: 10)).foregroundStyle(Theme.muted)
+                    Text("Select the star next to a channel to add it").font(.system(size: 10)).foregroundStyle(Theme.muted)
                 }.padding(18).frame(height: 67).background(Color.white.opacity(0.025), in: RoundedRectangle(cornerRadius: 10))
             } else {
                 HStack(spacing: 10) {
@@ -197,7 +197,7 @@ private struct QuickChannel: View {
                 ChannelLogo(channel: channel, url: logoURL, size: 34)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(channel.name).font(.system(size: 11, weight: .medium)).lineLimit(1)
-                    Text(channel.isProtected ? "Protected" : channel.number).font(.system(size: 9)).foregroundStyle(Theme.muted)
+                    Text(channel.isProtected ? "Copy-protected" : channel.number).font(.system(size: 9)).foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: selected ? "waveform" : "play.fill").font(.system(size: 10)).foregroundStyle(selected ? Theme.accent : Theme.muted)

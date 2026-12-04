@@ -101,7 +101,7 @@ final class PlaybackController: ObservableObject {
             let success = worker.player != nil
             Task { @MainActor [weak self] in
                 self?.ready = success
-                self?.engineError = success ? nil : (message.isEmpty ? "Install VLC 3 in Applications to enable playback." : message)
+                self?.engineError = success ? nil : (message.isEmpty ? "Install VLC 3 in Applications to play video." : message)
                 self?.updateVolume()
             }
             let timer = DispatchSource.makeTimerSource(queue: worker.queue)
@@ -121,7 +121,7 @@ final class PlaybackController: ObservableObject {
 
     func chooseVLC() {
         let panel = NSOpenPanel()
-        panel.title = "Choose VLC 3"; panel.message = "Select VLC.app to use its playback engine."
+        panel.title = "Choose VLC 3"; panel.message = "Select VLC.app. HDAirwave uses it to play video."
         panel.allowedContentTypes = [.application]; panel.directoryURL = URL(fileURLWithPath: "/Applications")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         UserDefaults.standard.set(url.path, forKey: "vlcApplication")
@@ -145,7 +145,7 @@ final class PlaybackController: ObservableObject {
                 let message = String(cString: reason)
                 Task { @MainActor [weak self] in
                     guard self?.request == token else { return }
-                    self?.audioNotice = "No sound: this NextGen TV channel uses Dolby AC-4 audio. \(message)"
+                    self?.audioNotice = "No sound on this NextGen TV channel. \(message)"
                 }
             }
             let location = url.isFileURL ? "file://" + url.path : url.absoluteString
@@ -231,7 +231,7 @@ final class PlaybackController: ObservableObject {
         if snapshot.convertedAudio != convertedAudioStreams && snapshot.convertedAudio >= 0 {
             convertedAudioStreams = Int(snapshot.convertedAudio)
             if snapshot.convertedAudio == 0 {
-                audioNotice = "No sound: this channel's Dolby AC-4 audio uses a format HDAirwave can't decode yet."
+                audioNotice = "No sound: HDAirwave can't play this NextGen TV channel's audio format yet."
             }
         }
         switch snapshot.state {
@@ -240,7 +240,7 @@ final class PlaybackController: ObservableObject {
             if !didNotifyStarted { didNotifyStarted = true; onStarted?() }
         case 4: update(\.state, .paused)
         case 6: update(\.state, .failed("The stream ended. Reconnect to return to live TV."))
-        case 7: update(\.state, .failed("This channel is unavailable. All tuners may be in use, the signal may be weak, or this broadcast may require content protection."))
+        case 7: update(\.state, .failed("This channel is unavailable. All tuners may be in use, the signal may be weak, or the channel may be copy-protected."))
         default:
             if !didNotifyStarted && Date().timeIntervalSince(openedAt) > 18 {
                 state = .failed("The channel is taking too long to tune. Check your connection or try another channel.")

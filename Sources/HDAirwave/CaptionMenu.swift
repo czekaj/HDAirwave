@@ -13,7 +13,7 @@ struct CaptionMenu: View {
                 }
             }
             if player.subtitleTracks.allSatisfy({ $0.id < 0 }) {
-                Text("No caption data detected from this channel yet")
+                Text("This channel hasn't sent captions yet")
             }
         } label: {
             Text("CC").font(.system(size: 10, weight: .bold, design: .rounded))

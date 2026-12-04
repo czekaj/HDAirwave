@@ -4,11 +4,11 @@ public enum TunerError: LocalizedError, Equatable {
     case invalidAddress, invalidResponse, http(Int), invalidStream, emptyLineup
     public var errorDescription: String? {
         switch self {
-        case .invalidAddress: return "Enter your tuner's IP address or local hostname."
-        case .invalidResponse: return "The tuner returned an unreadable channel list."
-        case .http(let status): return "The tuner returned HTTP \(status). Check the address and try again."
-        case .invalidStream: return "The lineup includes a stream outside this tuner. Check the tuner address."
-        case .emptyLineup: return "Your tuner has no channels. Scan for channels in the HDHomeRun setup app, then refresh."
+        case .invalidAddress: return "Enter your tuner's IP address or hostname."
+        case .invalidResponse: return "Couldn't read the tuner's channel list. Check the address and try again."
+        case .http(let status): return "The tuner responded with an error (HTTP \(status)). Check the address and try again."
+        case .invalidStream: return "The channel list points to a different device. Check the tuner address."
+        case .emptyLineup: return "Your tuner has no channels. Scan for channels in the HDHomeRun app, then refresh."
         }
     }
 }

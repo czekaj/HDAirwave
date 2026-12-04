@@ -1,7 +1,7 @@
 # HDAirwave
 
 A native macOS live TV player for [HDHomeRun](https://www.silicondust.com/hdhomerun/)
-tuners: channel list, program guide, floating mini-player, captions, and sound on
+tuners: channel list, program guide, Mini Player, captions, and sound on
 NextGen TV (ATSC 3.0) channels. SwiftUI interface, AppKit video surface, LibVLC playback.
 
 HDAirwave is an independent open-source project. It is not affiliated with or
@@ -42,12 +42,12 @@ it locally (ad hoc). Pass `--vlc /path/to/VLC.app` for another location, or
   last 20 channels watched.
 - Program guide with a three-hour timeline, what's on now and next, episode
   details, artwork and station logos.
-- Floating mini-player that stays above other apps and follows you across Spaces.
+- Mini Player: a small floating window that stays above other apps and follows you across Spaces.
   The stream keeps playing when you switch between it and the main window.
 - Broadcast closed captions (CEA-608/708) and subtitle tracks.
 - Sound on NextGen TV channels, by converting their Dolby AC-4 audio while you watch.
 - Audio track selection, volume, mute, full screen, keep-on-top, and deinterlacing.
-- Adjustable stream buffer: 250 ms to 1.5 s.
+- Adjustable buffering: 250 ms to 1.5 s.
 
 Limits: channels with content protection (DRM) can't be played and are shown as
 protected. There is no recording, and pause holds the live stream only briefly;
@@ -62,16 +62,16 @@ it is not a DVR.
 | M | Mute |
 | C | Closed captions |
 | F | Full screen |
-| ⌘⇧P | Mini-player / main window |
+| ⌘⇧P | Mini Player / main window |
 | ⌘G | Program guide / player |
 | ⌘F | Find a channel |
-| ⌘0 | Show / hide channels |
+| ⌘0 | Show / hide the channel list |
 | ⌘R | Refresh channels |
-| ⌘. | Stop and release the tuner |
+| ⌘. | Stop |
 | ⌘, | Settings |
 
-Double-click the video for full screen. Double-click the mini-player to return to
-the main window. Closing the mini-player stops playback.
+Double-click the video for full screen. Double-click the Mini Player to return to
+the main window. Closing the Mini Player stops playback.
 
 ## What HDAirwave connects to
 
@@ -79,7 +79,7 @@ the main window. Closing the mini-player stops playback.
   for the device and channel list, then the stream of the channel you choose.
   Stopping playback or quitting closes the stream and frees the tuner. No tuner
   settings are changed.
-- **SiliconDust's guide service**, when **HDHomeRun guide** is on in Settings:
+- **SiliconDust's guide service**, when **Show program guide and channel logos** is on in Settings:
   listings from `https://api.hdhomerun.com/api/guide`, requested with the device
   token your tuner provides, plus the logo and artwork images those listings link
   to. The token stays in memory and is never saved. Turn the setting off to stop
@@ -98,7 +98,7 @@ your tuner.
 
 ## Captions
 
-**CC** in either player turns broadcast captions on or off and picks a caption
+**CC** in the main window or the Mini Player turns broadcast captions on or off and picks a caption
 service; **C** toggles them. Captions come inside the channel's video, so what is
 available depends on the broadcast. If you turn captions on before the channel
 sends any, they appear once it does. The choice carries across channels.
@@ -143,8 +143,8 @@ use a mock transport; playback checks use local files.
 ### Offline playback checks
 
 `--playback-check` plays a local file through the real app, checks video, audio
-tracks, pause and resume, channel switching, mute and volume, and the mini-player
-handoff, then writes a JSON report and quits.
+tracks, pause and resume, channel switching, mute and volume, and the switch to the
+Mini Player, then writes a JSON report and quits.
 
 ```sh
 ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440:sample_rate=48000 \
@@ -158,8 +158,8 @@ Options:
   embedded captions first: `python3 scripts/make-cc-fixture.py build/fixtures/broadcast-cc.ts`.
 - `--ac4` treats the sample as a NextGen TV recording and requires its AC-4 audio
   to reach the player converted. The report includes `convertedAudioStreams`.
-- `--require-drag` waits for you to drag the mini-player, and
-  `--require-mini-controls` waits for you to use each mini-player button.
+- `--require-drag` waits for you to drag the Mini Player, and
+  `--require-mini-controls` waits for you to use each Mini Player button.
 
 For a manual check against a real tuner, `--stream-duration 20` asks the tuner to
 end each stream after 20 seconds.

@@ -80,12 +80,12 @@ struct GuideView: View {
         VStack(spacing: 16) {
             if model.guide.loading { ProgressView().tint(Theme.accent) }
             else { Image(systemName: "rectangle.split.3x3").font(.system(size: 30, weight: .light)).foregroundStyle(Theme.accent) }
-            Text(model.guide.loading ? "Loading your guide…" : "Your HDHomeRun program guide")
+            Text(model.guide.loading ? "Loading the program guide…" : "Program guide")
                 .font(.system(size: 21, weight: .medium)).tracking(-0.5)
-            Text(model.guide.error ?? (model.channels.isEmpty ? "Connect your tuner to load listings and channel logos." : "Enable the HDHomeRun guide in Settings to see what's on now and next."))
+            Text(model.guide.error ?? (model.channels.isEmpty ? "Connect your tuner to load listings and channel logos." : "Turn on the program guide in Settings to see what's on now and next."))
                 .font(.system(size: 12)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).lineSpacing(4).frame(maxWidth: 360)
             if !model.guide.loading {
-                Button(model.connected ? "Guide settings" : "Connect tuner") { model.showingSettings = true }.buttonStyle(AccentButtonStyle())
+                Button(model.connected ? "Open Settings" : "Connect tuner") { model.showingSettings = true }.buttonStyle(AccentButtonStyle())
             }
         }.padding(30).frame(maxWidth: .infinity, maxHeight: .infinity)
     }

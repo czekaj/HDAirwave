@@ -96,7 +96,7 @@ struct Sidebar: View {
 
     private var emptyMessage: String {
         if !model.search.isEmpty { return "No channels match “\(model.search)”." }
-        if model.filter == .favorites { return "Star a channel to keep it close." }
+        if model.filter == .favorites { return "No favorites yet. Select the star next to a channel to add it." }
         if model.filter == .recent { return "Channels you watch will appear here." }
         return "Connect your tuner to see your channels."
     }
@@ -145,10 +145,10 @@ struct ChannelRow: View {
                                 Text(program.title).lineLimit(1)
                             } else if selected && playing {
                                 Image(systemName: "waveform").foregroundStyle(Theme.accent)
-                                Text("Watching now").foregroundStyle(Theme.accent)
+                                Text("Now playing").foregroundStyle(Theme.accent)
                             } else if channel.isProtected {
                                 Image(systemName: "lock.fill")
-                                Text("Protected channel")
+                                Text("Copy-protected")
                             } else {
                                 Text("Channel \(channel.number)")
                                 if channel.isHD { Text("· HD") }
@@ -159,13 +159,13 @@ struct ChannelRow: View {
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).disabled(channel.isProtected)
                 .accessibilityLabel("Watch \(channel.name), channel \(channel.number)")
-                .help(channel.isProtected ? "This channel requires the official HDHomeRun app for content protection." : "Watch \(channel.name)")
+                .help(channel.isProtected ? "This channel is copy-protected (DRM). Watch it in the HDHomeRun app." : "Watch \(channel.name)")
             Button(action: favoriteAction) {
                 Image(systemName: favorite ? "star.fill" : "star")
                     .font(.system(size: 10)).foregroundStyle(favorite ? Theme.accent : Theme.muted)
                     .frame(width: 22, height: 30).contentShape(Rectangle())
             }.buttonStyle(.plain).opacity(favorite || hovered ? 1 : 0)
-                .accessibilityLabel(favorite ? "Remove \(channel.name) from favorites" : "Favorite \(channel.name)")
+                .accessibilityLabel(favorite ? "Remove \(channel.name) from favorites" : "Add \(channel.name) to favorites")
         }.padding(.horizontal, 9).padding(.vertical, 7)
             .background(selected ? Color.white.opacity(0.055) : hovered ? Color.white.opacity(0.025) : Color.clear,
                         in: RoundedRectangle(cornerRadius: 10))

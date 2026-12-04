@@ -57,7 +57,7 @@ final class GuideController: ObservableObject {
             } catch {
                 guard !Task.isCancelled, let self, self.generation == token else { return }
                 self.loading = false
-                self.error = (error as? GuideError)?.localizedDescription ?? "Couldn't load the HDHomeRun guide. Check your connection and try again."
+                self.error = (error as? GuideError)?.localizedDescription ?? "Couldn't load the program guide. Check your connection and try again."
             }
         }
     }
@@ -85,8 +85,8 @@ final class GuideController: ObservableObject {
             let programs = names.enumerated().map { slot, title in
                 GuideProgram(channelID: channel.id, start: base.addingTimeInterval(Double(slot) * 1800),
                              end: base.addingTimeInterval(Double(slot + 1) * 1800), title: title,
-                             episodeTitle: slot % 2 == 0 ? "A fresh perspective" : nil,
-                             synopsis: "Sample program information for the local interface preview. Connect your HDHomeRun to see real listings and station logos.",
+                             episodeTitle: slot % 2 == 0 ? "Sample episode" : nil,
+                             synopsis: "Sample listing. Connect your HDHomeRun to see real programs and station logos.",
                              categories: index == 4 ? ["Documentary"] : ["News"])
             }
             return GuideChannel(id: channel.id, number: channel.number, names: [channel.name], programs: programs)

@@ -94,8 +94,8 @@ final class AppModel: ObservableObject {
     var connectionLabel: String {
         if isDemo { return "Sample channels" }
         if connecting { return "Connecting…" }
-        if connectionError != nil { return "Connection failed" }
-        return connected ? "Tuner connected" : "Ready to connect"
+        if connectionError != nil { return "Can't connect" }
+        return connected ? "Connected" : "Not connected"
     }
 
     func connect() {

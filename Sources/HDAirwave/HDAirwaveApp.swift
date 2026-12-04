@@ -26,17 +26,17 @@ struct HDAirwaveApp: App {
                 Button(model.player.captionsPreferred ? "Turn Captions Off" : "Turn Captions On") { model.player.toggleCaptions() }
                 Divider()
                 Button("Full Screen") { model.toggleFullScreen() }
-                Button(model.miniPlayerVisible ? "Return to Main Player" : "Floating Mini Player") {
+                Button(model.miniPlayerVisible ? "Return to Main Window" : "Open Mini Player") {
                     if model.miniPlayerVisible { model.miniPlayer.restore() } else { model.miniPlayer.show() }
                 }.keyboardShortcut("p", modifiers: [.command, .shift]).disabled(model.selectedChannel == nil)
                 Toggle("Keep on Top", isOn: $model.alwaysOnTop)
             }
             CommandMenu("Channels") {
-                Button(model.showingGuide ? "Show Player" : "Program Guide") { model.toggleGuide() }.keyboardShortcut("g")
-                Button("Find Channel") {
+                Button(model.showingGuide ? "Hide Program Guide" : "Show Program Guide") { model.toggleGuide() }.keyboardShortcut("g")
+                Button("Find a Channel") {
                     model.sidebarVisible = true; model.searchFocusRequest = UUID()
                 }.keyboardShortcut("f")
-                Button("Show / Hide Channels") { model.sidebarVisible.toggle() }.keyboardShortcut("0")
+                Button(model.sidebarVisible ? "Hide Channel List" : "Show Channel List") { model.sidebarVisible.toggle() }.keyboardShortcut("0")
                 Button("Refresh Channels") { model.refresh() }.keyboardShortcut("r").disabled(model.connecting)
                 Divider()
                 ForEach(ChannelFilter.allCases, id: \.self) { filter in
@@ -91,9 +91,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     func showShortcuts() {
         let alert = NSAlert()
-        alert.messageText = "Your remote, on the keyboard."
-        alert.informativeText = "Space   Play / pause\n↑ / ↓   Previous / next channel\nM   Mute\nC   Closed captions / subtitles\nF   Full screen\n⌘⇧P   Floating mini player\n⌘G   Program guide\n⌘F   Find a channel\n⌘0   Show / hide channels\n⌘R   Refresh channels\n⌘.   Stop and release tuner\n⌘,   Settings"
-        alert.addButton(withTitle: "Got it"); alert.runModal()
+        alert.messageText = "Keyboard Shortcuts"
+        alert.informativeText = "Space   Play / pause\n↑ / ↓   Previous / next channel\nM   Mute\nC   Closed captions\nF   Full screen\n⌘⇧P   Mini Player\n⌘G   Program guide\n⌘F   Find a channel\n⌘0   Show or hide the channel list\n⌘R   Refresh channels\n⌘.   Stop\n⌘,   Settings"
+        alert.addButton(withTitle: "OK"); alert.runModal()
     }
 }
 

@@ -80,10 +80,10 @@ public enum GuideError: LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .noDeviceAuth: "Connect your HDHomeRun before loading its program guide."
-        case .unavailable(let status): "HDHomeRun guide is unavailable (HTTP \(status)). Check that guide access is available for your tuner and try again."
-        case .invalidData: "The guide returned unreadable listings."
-        case .emptyGuide: "The guide has no listings for this time range."
-        case .tooLarge: "The guide response is too large to load. Try again."
+        case .unavailable(let status): "The program guide is unavailable right now (HTTP \(status)). Try again later."
+        case .invalidData: "Couldn't read the program guide. Try again."
+        case .emptyGuide: "No listings for this time."
+        case .tooLarge: "Couldn't load the program guide. Try again."
         }
     }
 }

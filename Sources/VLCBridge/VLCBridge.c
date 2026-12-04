@@ -88,7 +88,7 @@ AWPlayer *aw_create(const char *runtime, char *error, unsigned errorSize) {
     LOAD(newCallbacks, "libvlc_media_new_callbacks");
     const char *args[] = { "--no-video-title-show", "--no-osd", "--no-snapshot-preview", "--no-media-library", "--no-stats", "--quiet" };
     p->instance = p->create(6, args);
-    if (!p->instance) { snprintf(error, errorSize, "The VLC playback engine could not start."); goto fail; }
+    if (!p->instance) { snprintf(error, errorSize, "VLC could not start."); goto fail; }
     p->player = p->newPlayer(p->instance);
     if (!p->player) { snprintf(error, errorSize, "The video player could not start."); goto fail; }
     p->mouseInput(p->player, 0); p->keyInput(p->player, 0);

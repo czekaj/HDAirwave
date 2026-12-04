@@ -102,7 +102,7 @@ final class PlaybackCheck {
             if player.selectedSubtitle >= 0, player.videoView.window === model.miniPlayer.window { report["captionsInMiniPlayer"] = true }
             if let original = dragOrigin, let current = model.miniPlayer.window?.frame.origin,
                hypot(current.x - original.x, current.y - original.y) > 24 {
-                if report["nativeWindowDragging"] == nil { print("Offline check: mini-player dragged successfully") }
+                if report["nativeWindowDragging"] == nil { print("Offline check: Mini Player dragged successfully") }
                 report["nativeWindowDragging"] = true
             }
             if args.contains("--require-mini-controls") {

@@ -10,7 +10,7 @@ struct NowPlayingHeader: View {
                     ChannelLogo(channel: channel, url: model.guide.logoURL(channel), size: 46)
                     programInfo(channel: channel, now: context.date)
                 } else {
-                    Text(model.channels.isEmpty ? "Connect your HDHomeRun" : "Choose a channel")
+                    Text(model.channels.isEmpty ? "Not connected" : "No channel selected")
                         .font(.system(size: 25, weight: .medium)).tracking(-0.7)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -33,7 +33,7 @@ struct NowPlayingHeader: View {
                     Text("\(program.minutesRemaining(at: now)) min left").monospacedDigit()
                 }.font(.system(size: 10)).foregroundStyle(Theme.muted)
             } else {
-                Text(model.guide.loading ? "Loading program information…" : model.guide.enabled ? "No current guide listing" : "Program guide is off")
+                Text(model.guide.loading ? "Loading program information…" : model.guide.enabled ? "No program information" : "Program guide is off")
                     .font(.system(size: 10)).foregroundStyle(Theme.muted)
             }
             if let next = programs.next {
@@ -49,10 +49,10 @@ struct NowPlayingHeader: View {
                 Label(model.showingGuide ? "Player" : "Guide", systemImage: model.showingGuide ? "play.rectangle" : "rectangle.split.3x3")
                     .font(.system(size: 11, weight: .medium))
             }.buttonStyle(QuietButtonStyle(active: model.showingGuide)).help("Program guide (⌘G)")
-            IconButton(symbol: "pip", help: model.miniPlayerVisible ? "Return to main player" : "Floating mini-player (⌘⇧P)", active: model.miniPlayerVisible) {
+            IconButton(symbol: "pip", help: model.miniPlayerVisible ? "Return to main window" : "Open Mini Player (⌘⇧P)", active: model.miniPlayerVisible) {
                 if model.miniPlayerVisible { model.miniPlayer.restore() } else { model.miniPlayer.show() }
             }.disabled(model.selectedChannel == nil)
-            IconButton(symbol: "sidebar.left", help: "Toggle channels (⌘0)") { model.sidebarVisible.toggle() }
+            IconButton(symbol: "sidebar.left", help: "Show or hide the channel list (⌘0)") { model.sidebarVisible.toggle() }
             IconButton(symbol: "pin", help: "Keep main window on top", active: model.alwaysOnTop) { model.alwaysOnTop.toggle() }
             IconButton(symbol: "arrow.up.left.and.arrow.down.right", help: "Enter full screen (F)") { model.toggleFullScreen() }
         }

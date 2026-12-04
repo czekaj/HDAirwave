@@ -49,10 +49,10 @@ static void loadLibrary(void) {
     for (size_t i = 0; i < sizeof(libraryPaths) / sizeof(*libraryPaths) && !handle; i++)
         handle = dlopen(libraryPaths[i], RTLD_NOW | RTLD_LOCAL);
     if (!handle) { snprintf(ff.reason, sizeof(ff.reason), "Install the HDHomeRun app to hear NextGen TV channels."); return; }
-#define FIND(field, name) do { *(void **)(&ff.field) = dlsym(handle, name); if (!ff.field) { snprintf(ff.reason, sizeof(ff.reason), "The HDHomeRun app's audio decoder is missing %s.", name); return; } } while (0)
+#define FIND(field, name) do { *(void **)(&ff.field) = dlsym(handle, name); if (!ff.field) { snprintf(ff.reason, sizeof(ff.reason), "This version of the HDHomeRun app isn't supported yet for NextGen TV sound (missing %s).", name); return; } } while (0)
     FIND(codecVersion, "avcodec_version"); FIND(utilVersion, "avutil_version"); FIND(resampleVersion, "swresample_version");
     if (ff.codecVersion() >> 16 != 62 || ff.utilVersion() >> 16 != 60 || ff.resampleVersion() >> 16 != 6) {
-        snprintf(ff.reason, sizeof(ff.reason), "This HDHomeRun app version's audio decoder isn't supported yet (libavcodec %u).", ff.codecVersion() >> 16);
+        snprintf(ff.reason, sizeof(ff.reason), "This version of the HDHomeRun app isn't supported yet for NextGen TV sound (libavcodec %u).", ff.codecVersion() >> 16);
         return;
     }
     FIND(findDecoder, "avcodec_find_decoder_by_name"); FIND(findEncoder, "avcodec_find_encoder_by_name");
@@ -68,7 +68,7 @@ static void loadLibrary(void) {
     FIND(logLevel, "av_log_set_level");
 #undef FIND
     if (!ff.findDecoder("ac4") || !ff.findEncoder("ac3")) {
-        snprintf(ff.reason, sizeof(ff.reason), "The HDHomeRun app's audio library has no AC-4 decoder."); return;
+        snprintf(ff.reason, sizeof(ff.reason), "This version of the HDHomeRun app can't decode NextGen TV sound."); return;
     }
     ff.logLevel(LOG_QUIET);
     ff.ok = 1;

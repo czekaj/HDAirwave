@@ -12,7 +12,7 @@ struct SettingsView: View {
                 IconButton(symbol: "xmark", help: "Close settings") { model.showingSettings = false }
             }
             VStack(alignment: .leading, spacing: 12) {
-                sectionLabel("YOUR TUNER")
+                sectionLabel("TUNER")
                 Text("IP address or hostname").font(.system(size: 12))
                 HStack(spacing: 10) {
                     TextField(TunerClient.defaultAddress, text: $model.address).textFieldStyle(.roundedBorder)
@@ -35,17 +35,17 @@ struct SettingsView: View {
             }
             Divider().overlay(Theme.line)
             VStack(alignment: .leading, spacing: 12) {
-                sectionLabel("PROGRAM GUIDE & LOGOS")
-                Toggle("HDHomeRun guide", isOn: Binding(get: { model.guide.enabled }, set: { model.guide.enabled = $0 }))
+                sectionLabel("PROGRAM GUIDE")
+                Toggle("Show program guide and channel logos", isOn: Binding(get: { model.guide.enabled }, set: { model.guide.enabled = $0 }))
                     .font(.system(size: 12)).tint(Theme.accent)
-                Text("Listings and channel logos are provided by SiliconDust using your HDHomeRun's device token.")
+                Text("Listings and channel logos come from SiliconDust's online guide service, which identifies your tuner to provide them.")
                     .font(.system(size: 11)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     if model.guide.loading {
                         ProgressView().controlSize(.small)
                         Text("Loading listings…").font(.system(size: 11)).foregroundStyle(Theme.muted)
                     } else if let guide = model.guide.guide {
-                        Text("\(guide.channels.count) guide channels · updated \(guide.loadedAt.formatted(date: .omitted, time: .shortened))")
+                        Text("Listings for \(guide.channels.count) channels · updated \(guide.loadedAt.formatted(date: .omitted, time: .shortened))")
                             .font(.system(size: 11)).foregroundStyle(Theme.accent)
                     } else {
                         Text("Loads when your tuner connects.").font(.system(size: 11)).foregroundStyle(Theme.muted)
@@ -63,20 +63,20 @@ struct SettingsView: View {
                 sectionLabel("PLAYBACK")
                 HStack {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("Stream buffer").font(.system(size: 12))
-                        Text("A larger buffer can smooth an uneven connection.").font(.system(size: 10)).foregroundStyle(Theme.muted)
+                        Text("Buffering").font(.system(size: 12))
+                        Text("More buffering smooths an uneven network connection and adds a short delay.").font(.system(size: 10)).foregroundStyle(Theme.muted)
                     }
                     Spacer()
-                    Picker("Stream buffer", selection: $model.buffering) {
-                        Text("Fast · 250 ms").tag(250)
+                    Picker("Buffering", selection: $model.buffering) {
+                        Text("Low delay · 250 ms").tag(250)
                         Text("Balanced · 500 ms").tag(500)
                         Text("Smooth · 1 sec").tag(1000)
-                        Text("Extra · 1.5 sec").tag(1500)
+                        Text("Smoothest · 1.5 sec").tag(1500)
                     }.labelsHidden().frame(width: 170)
                 }
-                Text("Applies when you next tune a channel.").font(.system(size: 10)).foregroundStyle(Theme.muted)
+                Text("Takes effect the next time you change channels.").font(.system(size: 10)).foregroundStyle(Theme.muted)
                 HStack {
-                    Label(model.player.ready ? "VLC playback engine ready" : "Playback engine unavailable",
+                    Label(model.player.ready ? "Playing video with VLC" : "VLC not found",
                           systemImage: model.player.ready ? "checkmark.circle" : "exclamationmark.circle")
                         .font(.system(size: 11)).foregroundStyle(model.player.ready ? Theme.accent : Theme.muted)
                     Spacer()
@@ -88,16 +88,15 @@ struct SettingsView: View {
             Divider().overlay(Theme.line)
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Watch history").font(.system(size: 12))
-                    Text("Favorites and recent channels are saved on this Mac.").font(.system(size: 10)).foregroundStyle(Theme.muted)
+                    Text("Recently watched").font(.system(size: 12))
+                    Text("Favorites and recently watched channels are saved on this Mac.").font(.system(size: 10)).foregroundStyle(Theme.muted)
                 }
                 Spacer()
-                Button("Clear recent channels") { model.clearRecent() }.font(.system(size: 11))
+                Button("Clear recently watched") { model.clearRecent() }.font(.system(size: 11))
             }
             HStack {
-                Text("HDAIRWAVE  /  \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")").font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(1).foregroundStyle(Theme.muted)
+                Text("HDAirwave \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")").font(.system(size: 10)).foregroundStyle(Theme.muted)
                 Spacer()
-                Text("Built for the lean-back moments.").font(.system(size: 10)).foregroundStyle(Theme.muted)
             }.padding(.top, 7)
         }.padding(30).frame(width: 540).background(Theme.sidebar).foregroundStyle(.white).preferredColorScheme(.dark)
     }

@@ -142,9 +142,9 @@ struct MiniPlayerView: View {
                 if hovered {
                     VStack {
                         HStack {
-                            miniButton("xmark", label: "Close mini-player and stop") { model.miniPlayer.close() }
+                            miniButton("xmark", label: "Close and stop playback") { model.miniPlayer.close() }
                             Spacer()
-                            miniButton("arrow.up.left.and.arrow.down.right", label: "Return to main player") { model.miniPlayer.restore() }
+                            miniButton("arrow.up.left.and.arrow.down.right", label: "Return to main window") { model.miniPlayer.restore() }
                         }
                         Spacer()
                         HStack(spacing: 20) {
@@ -175,14 +175,14 @@ struct MiniPlayerView: View {
                                     .font(.system(size: 9)).foregroundStyle(Theme.muted).lineLimit(1)
                             }
                             Spacer(minLength: 0)
-                            Text(program.now.map { "\($0.minutesRemaining(at: context.date))m left" } ?? "LIVE")
+                            Text(program.now.map { "\($0.minutesRemaining(at: context.date)) min left" } ?? "LIVE")
                                 .font(.system(size: 9, design: .monospaced)).foregroundStyle(Theme.accent)
                         }.frame(maxWidth: .infinity)
                             .overlay { MiniPlayerDragRegion { model.miniPlayer.restore() } }
                         CaptionMenu(player: model.player)
                         IconButton(symbol: model.player.muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
                                    help: model.player.muted ? "Unmute (M)" : "Mute (M)", active: model.player.muted) { model.player.muted.toggle() }
-                        IconButton(symbol: "arrow.up.left.and.arrow.down.right", help: "Return to main player") { model.miniPlayer.restore() }
+                        IconButton(symbol: "arrow.up.left.and.arrow.down.right", help: "Return to main window") { model.miniPlayer.restore() }
                     }.padding(.horizontal, 12).padding(.vertical, 11)
                 }.onChange(of: context.date) { _, date in model.guide.refreshIfNeeded(at: date) }
             }

@@ -27,7 +27,7 @@ struct PlayerControls: View {
                     Button { model.toggleFavorite(channel) } label: {
                         Image(systemName: model.library.isFavorite(channel) ? "star.fill" : "star")
                             .font(.system(size: 12)).foregroundStyle(model.library.isFavorite(channel) ? Theme.accent : Theme.muted)
-                    }.buttonStyle(.plain).accessibilityLabel("Toggle favorite")
+                    }.buttonStyle(.plain).accessibilityLabel(model.library.isFavorite(channel) ? "Remove from favorites" : "Add to favorites")
                 }
                 Spacer(minLength: 5)
                 if model.player.state == .paused {
@@ -38,10 +38,10 @@ struct PlayerControls: View {
                 volumeControls
                 trackMenu
                 CaptionMenu(player: model.player)
-                IconButton(symbol: "pip", help: "Floating mini-player (⌘⇧P)", active: model.miniPlayerVisible) {
+                IconButton(symbol: "pip", help: "Open Mini Player (⌘⇧P)", active: model.miniPlayerVisible) {
                     if model.miniPlayerVisible { model.miniPlayer.restore() } else { model.miniPlayer.show() }
                 }
-                IconButton(symbol: "stop.fill", help: "Stop and release tuner (⌘.)") { model.stop() }
+                IconButton(symbol: "stop.fill", help: "Stop (⌘.)") { model.stop() }
                 if model.isFullScreen {
                     IconButton(symbol: "arrow.down.right.and.arrow.up.left", help: "Exit full screen (F)") { model.toggleFullScreen() }
                 }
