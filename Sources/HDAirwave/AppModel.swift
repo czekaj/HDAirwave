@@ -1,5 +1,5 @@
 import AppKit
-import AirwaveCore
+import HDAirwaveCore
 import Combine
 
 enum ChannelFilter: String, CaseIterable {
@@ -57,7 +57,7 @@ final class AppModel: ObservableObject {
         if let i = args.firstIndex(of: "--sample"), args.indices.contains(i + 1) {
             demoURL = URL(fileURLWithPath: args[i + 1])
         } else { demoURL = nil }
-        address = UserDefaults.standard.string(forKey: "tunerAddress") ?? "192.168.1.140"
+        address = UserDefaults.standard.string(forKey: "tunerAddress") ?? TunerClient.defaultAddress
         let storedBuffer = UserDefaults.standard.integer(forKey: "buffering")
         buffering = [250, 500, 1000, 1500].contains(storedBuffer) ? storedBuffer : 500
         player.cachingMilliseconds = buffering
@@ -68,8 +68,8 @@ final class AppModel: ObservableObject {
             self.library.didPlay(channel); self.persistLibrary()
         }
         if isDemo {
-            let sample = demoURL ?? URL(fileURLWithPath: "/tmp/airwave-preview-not-loaded.ts")
-            let entries = [("2.1", "KTVU FOX 2"), ("4.1", "KRON 4"), ("5.1", "KPIX CBS"), ("7.1", "KGO ABC 7"), ("9.1", "KQED"), ("11.1", "NBC Bay Area"), ("20.1", "KOFY TV"), ("44.1", "KBCW")]
+            let sample = demoURL ?? URL(fileURLWithPath: "/tmp/hdairwave-preview-not-loaded.ts")
+            let entries = [("2.1", "Channel Two"), ("4.1", "City News 4"), ("5.1", "Bay Five"), ("7.1", "Seven Live"), ("9.1", "Public Nine"), ("11.1", "Metro 11"), ("20.1", "Local 20"), ("44.1", "Classic 44")]
             // --ac4 marks the sample as an ATSC 3.0 recording whose AC-4 audio needs conversion.
             let audio = args.contains("--ac4") ? "AC4" : nil
             channels = entries.map { Channel(number: $0.0, name: $0.1, streamURL: sample, isHD: true, audioCodec: audio) }
@@ -92,7 +92,7 @@ final class AppModel: ObservableObject {
     var favoriteChannels: [Channel] { channels.filter { library.isFavorite($0) } }
     var connected: Bool { connectedURL != nil && connectionError == nil }
     var connectionLabel: String {
-        if isDemo { return "Local preview" }
+        if isDemo { return "Sample channels" }
         if connecting { return "Connecting…" }
         if connectionError != nil { return "Connection failed" }
         return connected ? "Tuner connected" : "Ready to connect"

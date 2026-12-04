@@ -1,5 +1,5 @@
 import SwiftUI
-import AirwaveCore
+import HDAirwaveCore
 
 struct NowPlayingHeader: View {
     @ObservedObject var model: AppModel
@@ -10,13 +10,9 @@ struct NowPlayingHeader: View {
                     ChannelLogo(channel: channel, url: model.guide.logoURL(channel), size: 46)
                     programInfo(channel: channel, now: context.date)
                 } else {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("\(model.channels.count) CHANNELS").font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(1.5).foregroundStyle(Theme.muted)
-                        Text(model.showingGuide ? "Program guide" : "Choose a channel")
-                            .font(.system(size: 25, weight: .medium)).tracking(-0.7)
-                        Text(model.channels.isEmpty ? "Connect your HDHomeRun to get started." : "Browse what's on, or pick a favorite.")
-                            .font(.system(size: 11)).foregroundStyle(Theme.muted)
-                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    Text(model.channels.isEmpty ? "Connect your HDHomeRun" : "Choose a channel")
+                        .font(.system(size: 25, weight: .medium)).tracking(-0.7)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 controls
             }.frame(minHeight: 88).onChange(of: context.date) { _, date in model.guide.refreshIfNeeded(at: date) }
@@ -26,12 +22,9 @@ struct NowPlayingHeader: View {
     private func programInfo(channel: Channel, now: Date) -> some View {
         let programs = model.guide.nowAndNext(channel, at: now)
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text("\(channel.name)  ·  \(channel.number)").font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.muted)
-                if model.isDemo { StatusPill(text: "PREVIEW", color: Theme.muted) }
-                else if model.player.state == .playing { StatusPill(text: "LIVE") }
-                else if model.player.state == .paused { StatusPill(text: "PAUSED", color: Theme.muted) }
-            }
+            // Without a listing the station name is the title, so the line above it is just the number.
+            Text(programs.now == nil ? "Channel \(channel.number)" : "\(channel.name)  ·  \(channel.number)")
+                .font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.muted)
             Text(programs.now?.title ?? channel.name).font(.system(size: 25, weight: .medium)).tracking(-0.7).lineLimit(1)
             if let program = programs.now {
                 HStack(spacing: 9) {

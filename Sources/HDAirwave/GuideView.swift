@@ -1,5 +1,5 @@
 import SwiftUI
-import AirwaveCore
+import HDAirwaveCore
 
 struct GuideView: View {
     @ObservedObject var model: AppModel
@@ -28,7 +28,7 @@ struct GuideView: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Program guide").font(.system(size: 15, weight: .semibold))
-                Text(model.isDemo ? "Sample listings · local preview" : "HDHomeRun · \(window.start.formatted(date: .abbreviated, time: .omitted))")
+                Text(model.isDemo ? "Sample listings" : window.start.formatted(date: .abbreviated, time: .omitted))
                     .font(.system(size: 10)).foregroundStyle(Theme.muted)
             }
             Spacer()

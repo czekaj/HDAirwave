@@ -1,5 +1,5 @@
-#ifndef AIRWAVE_AC4_REMUX_H
-#define AIRWAVE_AC4_REMUX_H
+#ifndef HDAIRWAVE_AC4_REMUX_H
+#define HDAIRWAVE_AC4_REMUX_H
 #include <stddef.h>
 #include <stdint.h>
 

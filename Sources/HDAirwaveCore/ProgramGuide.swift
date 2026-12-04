@@ -43,16 +43,15 @@ public struct ProgramGuide: Codable, Equatable, Sendable {
     public let channels: [GuideChannel]
     public let loadedAt: Date
     public init(channels: [GuideChannel], loadedAt: Date = Date()) { self.channels = channels; self.loadedAt = loadedAt }
-    public func channel(for channel: Channel, mappings: [String: String] = [:]) -> GuideChannel? {
-        if let override = mappings[channel.id] { return channels.first { $0.id == override } }
+    public func channel(for channel: Channel) -> GuideChannel? {
         let numbered = channels.filter { $0.number == channel.number || $0.id == channel.number || $0.names.contains(channel.number) }
         if numbered.count == 1 { return numbered[0] }
         let name = Self.normalized(channel.name)
         let named = channels.filter { $0.names.contains { Self.normalized($0) == name } }
         return named.count == 1 ? named[0] : nil
     }
-    public func nowAndNext(for channel: Channel, at date: Date, mappings: [String: String] = [:]) -> (now: GuideProgram?, next: GuideProgram?) {
-        let programs = self.channel(for: channel, mappings: mappings)?.programs ?? []
+    public func nowAndNext(for channel: Channel, at date: Date) -> (now: GuideProgram?, next: GuideProgram?) {
+        let programs = self.channel(for: channel)?.programs ?? []
         let now = programs.first { $0.isOnAir(at: date) }
         let next = programs.first { $0.start >= (now?.end ?? date) }
         return (now, next)

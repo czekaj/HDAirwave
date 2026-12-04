@@ -16,7 +16,7 @@ struct MediaTrack: Identifiable, Equatable {
 // Every blocking VLC operation uses this serial worker. Its NSView stays retained
 // by PlaybackController until shutdown finishes, including during window changes.
 private final class VLCWorker: @unchecked Sendable {
-    let queue = DispatchQueue(label: "app.airwave.playback", qos: .userInitiated)
+    let queue = DispatchQueue(label: "io.github.czekaj.HDAirwave.playback", qos: .userInitiated)
     var player: OpaquePointer?
     var timer: DispatchSourceTimer?
     var generation = 0
@@ -51,7 +51,8 @@ final class PlaybackController: ObservableObject {
     @Published private(set) var engineError: String?
     @Published private(set) var ready = false
     @Published private(set) var resolution = ""
-    @Published private(set) var elapsed: Int64 = 0
+    /// Playback position in milliseconds. Not published: it changes on every poll and no view shows it.
+    private(set) var elapsed: Int64 = 0
     @Published private(set) var audioTracks: [MediaTrack] = []
     @Published private(set) var subtitleTracks: [MediaTrack] = []
     @Published private(set) var selectedAudio: Int32 = -1
@@ -219,10 +220,9 @@ final class PlaybackController: ObservableObject {
     private func receive(_ snapshot: AWSnapshot, audio: [MediaTrack], subtitles: [MediaTrack], generation: Int) {
         guard generation == request, activeURL != nil else { return }
         elapsed = snapshot.time
-        if snapshot.width > 0 { resolution = "\(snapshot.width) × \(snapshot.height)" }
-        if audioTracks != audio { audioTracks = audio }
-        if subtitleTracks != subtitles { subtitleTracks = subtitles }
-        selectedAudio = snapshot.audioTrack; selectedSubtitle = snapshot.subtitleTrack
+        if snapshot.width > 0 { update(\.resolution, "\(snapshot.width) × \(snapshot.height)") }
+        update(\.audioTracks, audio); update(\.subtitleTracks, subtitles)
+        update(\.selectedAudio, snapshot.audioTrack); update(\.selectedSubtitle, snapshot.subtitleTrack)
         if captionPreferencePending, let first = subtitles.first(where: { $0.id >= 0 }) {
             let preferred = subtitles.first(where: { $0.id >= 0 && $0.name == preferredCaptionName }) ?? first
             selectTrack(captionsPreferred ? preferred.id : -1, subtitles: true)
@@ -231,22 +231,28 @@ final class PlaybackController: ObservableObject {
         if snapshot.convertedAudio != convertedAudioStreams && snapshot.convertedAudio >= 0 {
             convertedAudioStreams = Int(snapshot.convertedAudio)
             if snapshot.convertedAudio == 0 {
-                audioNotice = "No sound: this channel's Dolby AC-4 audio uses a format Airwave can't decode yet."
+                audioNotice = "No sound: this channel's Dolby AC-4 audio uses a format HDAirwave can't decode yet."
             }
         }
         switch snapshot.state {
         case 3:
-            state = .playing
+            update(\.state, .playing)
             if !didNotifyStarted { didNotifyStarted = true; onStarted?() }
-        case 4: state = .paused
-        case 6: state = .failed("The stream ended. Reconnect to return to live TV.")
-        case 7: state = .failed("This channel is unavailable. All tuners may be in use, the signal may be weak, or this broadcast may require content protection.")
+        case 4: update(\.state, .paused)
+        case 6: update(\.state, .failed("The stream ended. Reconnect to return to live TV."))
+        case 7: update(\.state, .failed("This channel is unavailable. All tuners may be in use, the signal may be weak, or this broadcast may require content protection."))
         default:
             if !didNotifyStarted && Date().timeIntervalSince(openedAt) > 18 {
                 state = .failed("The channel is taking too long to tune. Check your connection or try another channel.")
                 worker.queue.async { [worker] in worker.generation = 0; aw_stop(worker.player) }
             }
         }
+    }
+
+    /// Publishes only real changes. The engine is polled twice a second, and every
+    /// published write redraws the views that observe playback.
+    private func update<Value: Equatable>(_ keyPath: ReferenceWritableKeyPath<PlaybackController, Value>, _ value: Value) {
+        if self[keyPath: keyPath] != value { self[keyPath: keyPath] = value }
     }
 
     func shutdown(completion: @escaping () -> Void) {

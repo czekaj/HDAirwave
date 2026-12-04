@@ -64,11 +64,13 @@ public struct TunerDevice: Decodable, Equatable, Sendable {
     public let firmware: String?
     public let tunerCount: Int?
     public let deviceAuth: String?
+    /// The address the tuner reports for itself, such as `http://192.168.1.50`.
+    public let baseURL: URL?
     enum CodingKeys: String, CodingKey {
-        case name = "FriendlyName", model = "ModelNumber", firmware = "FirmwareVersion", tunerCount = "TunerCount", deviceAuth = "DeviceAuth"
+        case name = "FriendlyName", model = "ModelNumber", firmware = "FirmwareVersion", tunerCount = "TunerCount", deviceAuth = "DeviceAuth", baseURL = "BaseURL"
     }
-    public init(name: String, model: String? = nil, firmware: String? = nil, tunerCount: Int? = nil, deviceAuth: String? = nil) {
+    public init(name: String, model: String? = nil, firmware: String? = nil, tunerCount: Int? = nil, deviceAuth: String? = nil, baseURL: URL? = nil) {
         self.name = name; self.model = model; self.firmware = firmware; self.tunerCount = tunerCount
-        self.deviceAuth = deviceAuth
+        self.deviceAuth = deviceAuth; self.baseURL = baseURL
     }
 }

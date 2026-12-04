@@ -19,6 +19,9 @@ public struct TunerLineup: Sendable {
 }
 
 public struct TunerClient: Sendable {
+    /// HDHomeRun tuners answer to this name on most home networks.
+    public static let defaultAddress = "hdhomerun.local"
+
     let session: URLSession
     public init(session: URLSession? = nil) { self.session = session ?? URLSession(configuration: .ephemeral) }
 
@@ -43,12 +46,16 @@ public struct TunerClient: Sendable {
         guard !decoded.isEmpty else { throw TunerError.emptyLineup }
         var ids = Set<String>()
         let channels = decoded.filter { ids.insert($0.id).inserted }
+        // Streams must come from this tuner: the address entered, or the address the
+        // tuner reports for itself when it was reached by name (hdhomerun.local).
+        let info = await device
+        let hosts = Set([baseURL.host, info.baseURL?.host].compactMap { $0?.lowercased() })
         guard channels.allSatisfy({
-            $0.streamURL.host?.lowercased() == baseURL.host?.lowercased() &&
+            hosts.contains($0.streamURL.host?.lowercased() ?? "") &&
             ["http", "https"].contains($0.streamURL.scheme ?? "") &&
             $0.streamURL.user == nil && $0.streamURL.password == nil
         }) else { throw TunerError.invalidStream }
-        return TunerLineup(device: await device, channels: Channel.sorted(channels))
+        return TunerLineup(device: info, channels: Channel.sorted(channels))
     }
 
     private func deviceInfo(from baseURL: URL) async -> TunerDevice {

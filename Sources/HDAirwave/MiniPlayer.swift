@@ -29,7 +29,7 @@ final class MiniPlayerWindowController: NSObject, NSWindowDelegate {
             let screen = model.mainWindow?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
             let frame = NSRect(x: screen.maxX - size.width - 24, y: screen.minY + 24, width: size.width, height: size.height)
             let panel = FloatingPlayerPanel(contentRect: frame, styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .nonactivatingPanel], backing: .buffered, defer: false)
-            panel.title = "Airwave Mini Player"; panel.identifier = NSUserInterfaceItemIdentifier("AirwaveMiniPlayer")
+            panel.title = "HDAirwave Mini Player"; panel.identifier = NSUserInterfaceItemIdentifier("HDAirwaveMiniPlayer")
             panel.level = .floating; panel.isFloatingPanel = true; panel.hidesOnDeactivate = false
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             panel.titleVisibility = .hidden; panel.titlebarAppearsTransparent = true
@@ -42,7 +42,7 @@ final class MiniPlayerWindowController: NSObject, NSWindowDelegate {
             panel.delegate = self
             window = panel
             panel.contentView = NSHostingView(rootView: MiniPlayerView(model: model))
-            if !model.isDemo { panel.setFrameAutosaveName("AirwaveMiniPlayer") }
+            if !model.isDemo { panel.setFrameAutosaveName("HDAirwaveMiniPlayer") }
         }
         model.miniPlayerVisible = true
         window?.makeKeyAndOrderFront(nil)

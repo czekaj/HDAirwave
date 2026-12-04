@@ -1,15 +1,16 @@
 import XCTest
-@testable import AirwaveCore
+@testable import HDAirwaveCore
 
-final class AirwaveCoreTests: XCTestCase {
+final class HDAirwaveCoreTests: XCTestCase {
     private func channel(_ number: String, favorite: Bool = false) -> Channel {
         Channel(number: number, name: "Station \(number)", streamURL: URL(string: "http://tuner.test:5004/auto/v\(number)")!, tunerFavorite: favorite)
     }
 
     func testAcceptsTunerAddressAndLineupPage() throws {
-        for input in ["192.168.1.140", "http://192.168.1.140/lineup.html", "  http://192.168.1.140/lineup.json\n"] {
-            XCTAssertEqual(try TunerClient.baseURL(for: input).absoluteString, "http://192.168.1.140")
+        for input in ["192.0.2.10", "http://192.0.2.10/lineup.html", "  http://192.0.2.10/lineup.json\n"] {
+            XCTAssertEqual(try TunerClient.baseURL(for: input).absoluteString, "http://192.0.2.10")
         }
+        XCTAssertEqual(try TunerClient.baseURL(for: TunerClient.defaultAddress).absoluteString, "http://hdhomerun.local")
         XCTAssertEqual(try TunerClient.baseURL(for: "tuner.local:8080").port, 8080)
         XCTAssertEqual(try TunerClient.baseURL(for: "http://[::1]:8080/").port, 8080)
     }
@@ -78,6 +79,16 @@ final class AirwaveCoreTests: XCTestCase {
         catch { XCTAssertEqual(error as? TunerError, .invalidStream) }
     }
 
+    func testAcceptsStreamsAtTheAddressTheTunerReports() async throws {
+        // Reached by name, the tuner lists streams at its IP address, which discover.json confirms.
+        let client = mockClient(lineup: """
+        [{"GuideNumber":"1","GuideName":"One","URL":"http://192.0.2.10:5004/auto/v1"}]
+        """)
+        let result = try await client.load(from: URL(string: "http://hdhomerun.local")!)
+        XCTAssertEqual(result.channels.first?.streamURL.host, "192.0.2.10")
+        XCTAssertEqual(result.device.baseURL?.host, "192.0.2.10")
+    }
+
     func testRejectsInvalidEmptyAndHTTPErrorLineups() async {
         for (body, status, expected) in [("[]", 200, TunerError.emptyLineup), ("<html>error</html>", 200, .invalidResponse), ("error", 503, .http(503))] {
             do { _ = try await mockClient(lineup: body, status: status).load(from: URL(string: "http://tuner.test")!); XCTFail("Must fail") }
@@ -100,7 +111,7 @@ private final class FixtureProtocol: URLProtocol {
     override func startLoading() {
         let discovery = request.url?.path == "/discover.json"
         let body: Data
-        if discovery { body = Data(#"{"FriendlyName":"Test tuner","ModelNumber":"Fixture","TunerCount":4}"#.utf8) }
+        if discovery { body = Data(#"{"FriendlyName":"Test tuner","ModelNumber":"Fixture","TunerCount":4,"BaseURL":"http://192.0.2.10"}"#.utf8) }
         else { body = Data(base64Encoded: request.value(forHTTPHeaderField: "X-Fixture-Lineup") ?? "") ?? Data() }
         let status = discovery ? 200 : Int(request.value(forHTTPHeaderField: "X-Fixture-Status") ?? "200")!
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)

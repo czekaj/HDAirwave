@@ -1,5 +1,5 @@
 import XCTest
-@testable import AirwaveCore
+@testable import HDAirwaveCore
 
 final class GuideTests: XCTestCase {
     private let fixture = #"[{"GuideNumber":"9.1","GuideName":"KQED","ImageURL":"https://images.example.test/kqed.png","Guide":[{"StartTime":1000,"EndTime":2000,"Title":"Nature","EpisodeTitle":"Wild Coast","EpisodeNumber":"S01E02","Synopsis":"An ocean journey.","ImageURL":"https://images.example.test/nature.jpg","Filter":["Documentary"]},{"StartTime":2000,"EndTime":3000,"Title":"NOVA"}]}]"#

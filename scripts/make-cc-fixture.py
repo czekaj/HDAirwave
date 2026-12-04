@@ -26,12 +26,12 @@ def parity(value):
 
 # Pop-on CC1: clear the off-screen caption, select its row, write it, display it.
 commands = [(0x14, 0x2e)] * 2 + [(0x14, 0x20)] * 2 + [(0x14, 0x70)] * 2
-text = b"AIRWAVE BROADCAST CC1 CHECK "
+text = b"HDAIRWAVE BROADCAST CC1 CHECK "
 if len(text) % 2:
     text += b" "
 commands += list(zip(text[::2], text[1::2])) + [(0x14, 0x2f)] * 2
 
-with tempfile.TemporaryDirectory(prefix="airwave-cc-") as temporary:
+with tempfile.TemporaryDirectory(prefix="hdairwave-cc-") as temporary:
     source = Path(temporary) / "source.m2v"
     captioned = Path(temporary) / "captioned.m2v"
     subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",

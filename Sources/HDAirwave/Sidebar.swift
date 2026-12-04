@@ -1,5 +1,5 @@
 import SwiftUI
-import AirwaveCore
+import HDAirwaveCore
 
 struct Sidebar: View {
     @ObservedObject var model: AppModel
@@ -13,13 +13,7 @@ struct Sidebar: View {
                     filterButton(filter)
                 }
             }.padding(.horizontal, 14)
-            searchField.padding(.horizontal, 18).padding(.top, 25).padding(.bottom, 19)
-            HStack {
-                Text(model.filter == .all ? "YOUR CHANNELS" : model.filter.rawValue.uppercased())
-                    .font(.system(size: 9, weight: .semibold)).tracking(1.4)
-                Spacer()
-                Text("\(model.visibleChannels.count)").font(.system(size: 10, design: .monospaced))
-            }.foregroundStyle(Theme.muted).padding(.horizontal, 22).padding(.bottom, 10)
+            searchField.padding(.horizontal, 18).padding(.top, 25).padding(.bottom, 14)
             channelList
             deviceFooter
         }
@@ -30,8 +24,8 @@ struct Sidebar: View {
 
     private var brand: some View {
         HStack(spacing: 10) {
-            AirwaveMark(size: 31)
-            Text("airwave").font(.system(size: 23, weight: .semibold, design: .rounded)).tracking(-0.9)
+            HDAirwaveMark(size: 31)
+            Text("HDAirwave").font(.system(size: 23, weight: .semibold, design: .rounded)).tracking(-0.9)
             Spacer()
         }.padding(.horizontal, 22).padding(.top, 48).padding(.bottom, 31)
     }
@@ -45,7 +39,9 @@ struct Sidebar: View {
                 Image(systemName: filter.symbol).font(.system(size: 14)).frame(width: 20)
                 Text(filter.rawValue).font(.system(size: 12, weight: active ? .semibold : .medium))
                 Spacer()
-                if filter == .favorites && !model.favoriteChannels.isEmpty {
+                if filter == .all && !model.channels.isEmpty {
+                    Text("\(model.channels.count)").font(.system(size: 10, design: .monospaced))
+                } else if filter == .favorites && !model.favoriteChannels.isEmpty {
                     Text("\(model.favoriteChannels.count)").font(.system(size: 10, design: .monospaced))
                 }
             }.foregroundStyle(active ? Theme.accent : Theme.muted)
@@ -112,7 +108,7 @@ struct Sidebar: View {
                 Image(systemName: "externaldrive.connected.to.line.below").font(.system(size: 15)).foregroundStyle(Theme.muted)
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text(model.isDemo ? "Interface preview" : "HDHomeRun").font(.system(size: 11, weight: .semibold))
+                Text(model.isDemo ? "Preview" : model.device?.name ?? "HDHomeRun").font(.system(size: 11, weight: .semibold)).lineLimit(1)
                 HStack(spacing: 5) {
                     Circle().fill(model.connected ? Theme.accent : Theme.muted).frame(width: 4, height: 4)
                     Text(model.connectionLabel).font(.system(size: 10)).foregroundStyle(Theme.muted)

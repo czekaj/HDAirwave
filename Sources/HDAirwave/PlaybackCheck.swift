@@ -139,7 +139,7 @@ final class PlaybackCheck {
             let args = ProcessInfo.processInfo.arguments
             let output: String
             if let index = args.firstIndex(of: "--report"), args.indices.contains(index + 1) { output = args[index + 1] }
-            else { output = "/tmp/airwave-playback-check.json" }
+            else { output = "/tmp/hdairwave-playback-check.json" }
             try? data.write(to: URL(fileURLWithPath: output))
         }
         NSApp.terminate(nil)

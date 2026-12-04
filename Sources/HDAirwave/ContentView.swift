@@ -1,5 +1,5 @@
 import SwiftUI
-import AirwaveCore
+import HDAirwaveCore
 
 struct ContentView: View {
     @ObservedObject var model: AppModel
@@ -81,8 +81,10 @@ struct ContentView: View {
                 }.padding(.bottom, 24)
                 Text(model.channels.isEmpty ? "Good TV. Great company." : "Your next channel awaits.")
                     .font(.system(size: 29, weight: .medium)).tracking(-1.0)
-                Text(model.channels.isEmpty ? "Your HDHomeRun, with a fresh point of view." : "Choose something to watch. Make yourself at home.")
-                    .font(.system(size: 12)).foregroundStyle(Theme.muted).padding(.top, 11)
+                if model.channels.isEmpty {
+                    Text("Your HDHomeRun, with a fresh point of view.")
+                        .font(.system(size: 12)).foregroundStyle(Theme.muted).padding(.top, 11)
+                }
                 if model.channels.isEmpty { connectionForm.padding(.top, 28) }
                 else if model.player.state == .stopped, let channel = model.selectedChannel {
                     Button { model.watch(channel) } label: { Label("Watch \(channel.name)", systemImage: "play.fill") }
@@ -178,13 +180,8 @@ struct ContentView: View {
     }
 
     private var bottomBar: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 11))
-            Text(model.isDemo ? "Preview · no tuner connection" : model.connected ? "\(model.channels.count) channels · \(model.device?.name ?? "HDHomeRun")" : "Live TV, right at home.")
-                .font(.system(size: 10))
-            Spacer()
-            Text("SPACE  Play / pause     ↑ ↓  Channels     F  Full screen").font(.system(size: 9, design: .monospaced))
-        }.foregroundStyle(Theme.muted.opacity(0.7))
+        Text("SPACE  Play / pause     ↑ ↓  Channels     F  Full screen").font(.system(size: 9, design: .monospaced))
+            .foregroundStyle(Theme.muted.opacity(0.7)).frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 
@@ -200,7 +197,7 @@ private struct QuickChannel: View {
                 ChannelLogo(channel: channel, url: logoURL, size: 34)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(channel.name).font(.system(size: 11, weight: .medium)).lineLimit(1)
-                    Text(channel.isProtected ? "Protected" : selected ? "Selected" : "Watch live").font(.system(size: 9)).foregroundStyle(Theme.muted)
+                    Text(channel.isProtected ? "Protected" : channel.number).font(.system(size: 9)).foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: selected ? "waveform" : "play.fill").font(.system(size: 10)).foregroundStyle(selected ? Theme.accent : Theme.muted)

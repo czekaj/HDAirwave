@@ -1,7 +1,7 @@
 import AppKit
 
 let destination = URL(fileURLWithPath: CommandLine.arguments[1])
-let iconset = destination.appendingPathComponent("Airwave.iconset")
+let iconset = destination.appendingPathComponent("HDAirwave.iconset")
 try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
 let image = NSImage(size: NSSize(width: 1024, height: 1024))
 image.lockFocus()

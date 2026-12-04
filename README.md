@@ -1,45 +1,57 @@
-# Airwave
+# HDAirwave
 
-A native macOS live TV player for HDHomeRun. SwiftUI interface, AppKit video surface,
-and LibVLC playback. No browser wrapper, Python service, or MCP server at runtime.
+A native macOS live TV player for [HDHomeRun](https://www.silicondust.com/hdhomerun/)
+tuners: channel list, program guide, floating mini-player, captions, and sound on
+NextGen TV (ATSC 3.0) channels. SwiftUI interface, AppKit video surface, LibVLC playback.
 
-## Open the app
+HDAirwave is an independent open-source project. It is not affiliated with or
+endorsed by SiliconDust. HDHomeRun is a trademark of SiliconDust USA, Inc.
 
-Build with `python3 scripts/build-app.py`, then open `build/Airwave.app`.
-The default build includes the playback runtime from `/Applications/VLC.app`.
-Requires macOS 14 or later and Xcode / the Swift toolchain to build.
+## Requirements
 
-The tuner address starts at `192.168.1.140`. Click **Connect tuner**, then choose a
-channel. Nothing contacts the tuner until you connect. The app reads
-`/lineup.json` and `/discover.json`, then opens the selected channel's stream.
-Stopping playback or quitting closes the connection and releases its tuner.
+- macOS 14 or later.
+- An HDHomeRun tuner on your local network.
+- [VLC 3](https://www.videolan.org/vlc/) in `/Applications`. HDAirwave plays video
+  through VLC's engine.
+- Xcode 16 or later, or the Swift 6 command line tools, to build.
+- For sound on NextGen TV channels: the HDHomeRun app from the Mac App Store.
+  See [NextGen TV audio](#nextgen-tv-atsc-30-audio).
 
-Features:
+## Build and run
 
-- Searchable channels with natural channel-number ordering.
-- Local favorites, quick-tune cards, and the last 20 watched channels.
-- Embedded MPEG-TS playback, hardware decoding where VLC supports it, and deinterlacing.
-- Volume, mute, audio track selection, and stream-provided captions.
-- Full screen, window-on-top mode, and a collapsible channel sidebar.
-- A separate, resizable floating mini-player that stays above other apps and joins
-  desktop Spaces. Drag the video or show-information area to move it. The main
-  window hides while the mini-player is open; expanding restores it without
-  restarting the stream.
-- A program guide with a three-hour timeline, current-show progress, what's next,
-  episode details, and program artwork. Click an airing for details and live tuning.
-- Station logos from the official HDHomeRun guide, cached locally, with channel
-  numbers as a fallback when an image isn't available. Light and dark logo tiles
-  adapt to the artwork so white station marks remain readable.
-- Adjustable 250–1500 ms stream buffer; 500 ms by default.
-- Clear connection, protected-channel, and playback-error states.
-- Visible CC controls in both players for captions and subtitle tracks carried
-  inside the channel's broadcast stream.
-- Sound on NextGen TV (ATSC 3.0) channels, whose Dolby AC-4 audio is converted
-  to Dolby Digital while you watch. Requires the HDHomeRun app; see below.
+```sh
+git clone https://github.com/czekaj/HDAirwave.git
+cd HDAirwave
+python3 scripts/build-app.py
+open build/HDAirwave.app
+```
 
-Protected channels require a player that supports their content protection.
-Recording and a disk-backed pause/rewind buffer are not implemented.
-Pause is the playback engine's live-stream pause; it does not provide DVR retention.
+Click **Connect tuner**, then choose a channel. The tuner address starts as
+`hdhomerun.local`, the name HDHomeRun tuners answer to on most home networks. If
+the tuner isn't found, enter its IP address, which the HDHomeRun app and your
+router both show. macOS asks once for permission to reach devices on your local
+network.
+
+The build copies VLC's runtime from `/Applications/VLC.app` into the app and signs
+it locally (ad hoc). Pass `--vlc /path/to/VLC.app` for another location, or
+`--external-vlc` to load VLC from `/Applications` at launch without copying it.
+
+## Features
+
+- Searchable channel list in natural channel-number order, with favorites and the
+  last 20 channels watched.
+- Program guide with a three-hour timeline, what's on now and next, episode
+  details, artwork and station logos.
+- Floating mini-player that stays above other apps and follows you across Spaces.
+  The stream keeps playing when you switch between it and the main window.
+- Broadcast closed captions (CEA-608/708) and subtitle tracks.
+- Sound on NextGen TV channels, by converting their Dolby AC-4 audio while you watch.
+- Audio track selection, volume, mute, full screen, keep-on-top, and deinterlacing.
+- Adjustable stream buffer: 250 ms to 1.5 s.
+
+Limits: channels with content protection (DRM) can't be played and are shown as
+protected. There is no recording, and pause holds the live stream only briefly;
+it is not a DVR.
 
 ## Keyboard
 
@@ -48,155 +60,126 @@ Pause is the playback engine's live-stream pause; it does not provide DVR retent
 | Space | Play / pause |
 | ↑ / ↓ | Previous / next channel |
 | M | Mute |
-| C | Toggle closed captions / subtitles |
+| C | Closed captions |
 | F | Full screen |
-| ⌘⇧P | Floating mini-player / return to main player |
+| ⌘⇧P | Mini-player / main window |
 | ⌘G | Program guide / player |
-| ⌘F | Find channel |
-| ⌘0 | Toggle channel sidebar |
-| ⌘R | Refresh lineup |
-| ⌘. | Stop and release tuner |
+| ⌘F | Find a channel |
+| ⌘0 | Show / hide channels |
+| ⌘R | Refresh channels |
+| ⌘. | Stop and release the tuner |
 | ⌘, | Settings |
 
-Double-click the video to toggle full screen. App preferences, favorite overrides,
-and recent channel numbers live in the local `app.airwave.HHRTV` user defaults.
-No cloud discovery service is called. No tuner settings are changed.
+Double-click the video for full screen. Double-click the mini-player to return to
+the main window. Closing the mini-player stops playback.
 
-## HDHomeRun guide and logos
+## What HDAirwave connects to
 
-Connecting the tuner reads its device information and lineup. With **HDHomeRun
-guide** enabled in Settings, Airwave uses the tuner's DeviceAuth token to request
-four hours of listings from `https://api.hdhomerun.com/api/guide`. Channel logos
-and program artwork load from the URLs supplied in those listings. No separate
-guide feed is needed. Guide availability depends on SiliconDust's service access
-for the connected tuner.
+- **Your tuner**, only after you click Connect: `/discover.json` and `/lineup.json`
+  for the device and channel list, then the stream of the channel you choose.
+  Stopping playback or quitting closes the stream and frees the tuner. No tuner
+  settings are changed.
+- **SiliconDust's guide service**, when **HDHomeRun guide** is on in Settings:
+  listings from `https://api.hdhomerun.com/api/guide`, requested with the device
+  token your tuner provides, plus the logo and artwork images those listings link
+  to. The token stays in memory and is never saved. Turn the setting off to stop
+  these requests.
 
-The main header shows the selected station, current show, its start/end time,
-progress, minutes remaining, and the next show. The mini-player shows a compact
-version. The Guide button opens the timeline in the main window. Selecting an
-airing returns to the main player. Opening the guide from the mini-player restores
-the main window.
+Nothing else. There is no account, analytics, or cloud discovery. Preferences,
+favorites and recent channels are stored on your Mac in the
+`io.github.czekaj.HDAirwave` defaults domain.
 
-Guide pages load on demand when navigating the timeline. Visible now-playing
-information refreshes the live guide after 30 minutes, with a five-minute retry
-backoff on failure. The app keeps listings in memory and does not bulk-download
-guide history. Device tokens remain in memory, are sent only to the official
-guide endpoint, and are not stored in preferences or HTTP disk caches. Turn off
-**HDHomeRun guide** in Settings to disable these requests.
+## Program guide
 
-The mini-player has play/pause, channel switching, and persistent mute/unmute and
-return controls. Mute state is shared by both player windows; the M key toggles it.
-Its close control stops playback, releases the tuner, and restores the main window.
-Returning with the expand control or a double-click preserves playback. Buttons
-stay clickable and the window's edges remain available for resizing.
+The guide loads four hours of listings at a time and fetches more as you move
+through the timeline. What's on now refreshes every 30 minutes. Listings are kept
+in memory only. Whether a guide is available depends on SiliconDust's service for
+your tuner.
 
-## Captions and subtitles
+## Captions
 
-Use **CC** in either player to enable broadcast captions, choose a caption service,
-or turn them off. The **C** key toggles captions. Airwave discovers embedded
-CEA-608/708 caption services and other subtitle tracks through its playback engine.
-Caption data comes with the channel video from your tuner, without a separate
-guide request or subtitle file. Available services depend on what the broadcast
-provides. If captions are enabled before data arrives, they activate when the
-channel starts sending them. This preference carries across channel changes.
-
-Captions are rendered in the video and move with it between the main window and
-mini-player.
+**CC** in either player turns broadcast captions on or off and picks a caption
+service; **C** toggles them. Captions come inside the channel's video, so what is
+available depends on the broadcast. If you turn captions on before the channel
+sends any, they appear once it does. The choice carries across channels.
 
 ## NextGen TV (ATSC 3.0) audio
 
-NextGen TV channels (lineup `AudioCodec` of `AC4`) carry Dolby AC-4 audio, which
-neither VLC 3 nor macOS can decode. For these channels Airwave reads the tuner
-stream itself, decodes the AC-4 audio with the decoder bundled in the installed
-HDHomeRun app (`/Applications/HDHomeRun.app`), converts it to stereo Dolby Digital,
-and passes the stream to the playback engine. Video, captions and timing are
-unchanged. The conversion uses a small fraction of one CPU core.
+NextGen TV channels carry Dolby AC-4 audio, which neither VLC 3 nor macOS can
+decode. For these channels (lineup `AudioCodec` of `AC4`) HDAirwave reads the
+tuner stream itself, decodes the audio with the decoder inside the installed
+HDHomeRun app (`/Applications/HDHomeRun.app`), converts it to stereo Dolby
+Digital, and hands the stream to VLC. Video, captions and timing are unchanged,
+and the conversion uses a small fraction of one CPU core.
 
-Some broadcasts carry an immersive (3D) AC-4 mix that this decoder can't read.
-Airwave then offers only the tracks that do decode, usually a stereo track, which
-can be labelled with another language by the station. If the HDHomeRun app isn't
-installed, its decoder version isn't supported, or no track decodes, the video
-shows a short note explaining why there is no sound.
+- The decoder is loaded from the HDHomeRun app at runtime. It is not part of
+  HDAirwave and is not redistributed with it.
+- HDAirwave supports the decoder version the HDHomeRun app shipped when this was
+  written (FFmpeg 8.1). If an update changes it, HDAirwave shows a note instead of
+  playing sound until support is added.
+- Some broadcasts carry an immersive AC-4 mix this decoder can't read. HDAirwave
+  then offers only the tracks that do decode, usually a stereo track. Stations
+  sometimes label that track with another language.
+- When there is no sound, the video shows a short note saying why.
 
-The HDHomeRun app's decoder is loaded at runtime from that app and is not bundled
-with Airwave.
-
-## Development and offline checks
+## Development
 
 ```sh
-env CLANG_MODULE_CACHE_PATH="$PWD/.build/ModuleCache" SWIFTPM_MODULECACHE_OVERRIDE="$PWD/.build/ModuleCache" swift test --disable-sandbox --cache-path "$PWD/.build/PackageCache"
+swift test
 python3 scripts/build-app.py --debug
-open build/Airwave.app --args --demo
+open build/HDAirwave.app --args --demo
 ```
 
-`--demo` uses clearly labeled sample channels and guide listings and never
-connects to a tuner or the guide service. Sample logos fall back to channel numbers.
-Add `--sample /absolute/path/to/local.ts` to play a local file through those channels.
+`--demo` shows sample channels and listings and never contacts a tuner or the
+guide service. Add `--sample /absolute/path/to/file.ts` to play a local transport
+stream through the sample channels.
 
-An offline integration check can verify MPEG-2/AC-3 transport-stream playback,
-resolution, pause/resume, switching, actual mute/volume values, floating-window
-video handoff without retuning, restoration, and stop:
+Tests and checks must never contact a real tuner or the guide service. Unit tests
+use a mock transport; playback checks use local files.
+
+### Offline playback checks
+
+`--playback-check` plays a local file through the real app, checks video, audio
+tracks, pause and resume, channel switching, mute and volume, and the mini-player
+handoff, then writes a JSON report and quits.
 
 ```sh
-ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 30 -c:v mpeg2video -b:v 4M -c:a ac3 -b:a 192k -f mpegts /tmp/airwave-playback.ts
-open -n build/Airwave.app --args --playback-check --sample /tmp/airwave-playback.ts --report /tmp/airwave-check.json
+ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440:sample_rate=48000 \
+  -t 30 -c:v mpeg2video -b:v 4M -c:a ac3 -b:a 192k -f mpegts /tmp/hdairwave-playback.ts
+open -n build/HDAirwave.app --args --playback-check --sample /tmp/hdairwave-playback.ts --report /tmp/hdairwave-check.json
 ```
 
-This check terminates its own app instance when complete and writes a JSON report.
-It also verifies that the main window hides and restores. To exercise actual
-broadcast-caption decoding, generate a local MPEG-TS file with embedded ATSC CC1
-packets and run the check against it:
+Options:
 
-```sh
-python3 scripts/make-cc-fixture.py build/fixtures/broadcast-cc.ts
-open -n build/Airwave.app --args --playback-check --sample "$PWD/build/fixtures/broadcast-cc.ts" --embedded-cc --report /tmp/airwave-cc-check.json
-```
+- `--embedded-cc` also checks caption discovery and toggling. Generate a file with
+  embedded captions first: `python3 scripts/make-cc-fixture.py build/fixtures/broadcast-cc.ts`.
+- `--ac4` treats the sample as a NextGen TV recording and requires its AC-4 audio
+  to reach the player converted. The report includes `convertedAudioStreams`.
+- `--require-drag` waits for you to drag the mini-player, and
+  `--require-mini-controls` waits for you to use each mini-player button.
 
-This checks discovery, enabling/disabling, and caption preservation in the floating
-player. Add `--require-drag` for an interactive local drag check: choose a sample
-channel, then drag the mini-player when it appears. The report verifies that its
-native window position changed.
-Add `--require-mini-controls` with `--require-drag` to check real pointer actions:
-mute/unmute, pause/resume, captions off/on, change channel, drag, return, then close
-the mini-player when the check opens it again. The report checks the playback
-engine state and main-window restoration after these interactions.
+For a manual check against a real tuner, `--stream-duration 20` asks the tuner to
+end each stream after 20 seconds.
 
-To check NextGen TV audio conversion offline, run the check against a short local
-ATSC 3.0 recording with `--ac4`. The report includes `convertedAudioStreams`:
+### Source layout
 
-```sh
-open -n build/Airwave.app --args --playback-check --sample /absolute/path/to/atsc3.ts --ac4 --report /tmp/airwave-ac4-check.json
-```
+- `Sources/HDAirwaveCore`: tuner and guide clients, channel and guide models. No UI,
+  fully unit-tested.
+- `Sources/VLCBridge`: a small C bridge that loads LibVLC 3 at runtime, and the
+  AC-4 to AC-3 transport stream converter (`AC4Remux.c`).
+- `Sources/HDAirwave`: SwiftUI views, app state, windows and playback control.
+- `scripts/build-app.py`: compiles, packages, draws the icon and signs the app.
 
-All automated tests use a mock transport or local files. Do not point tests at the
-live tuner. Live verification needs the owner's approval for the exact requests
-and bounded playback session before connecting.
+Blocking playback calls run on one serial background queue; UI state lives on the
+main actor. A generation counter drops results from channels you have already
+switched away from.
 
-For an approved manual live check, `--stream-duration 20` adds the HDHomeRun's
-server-side 20-second duration limit to streams. It does not connect or start
-playback automatically, and does not apply to local files.
+## License
 
-Build an app that uses an existing VLC installation instead of bundling its runtime:
+HDAirwave is released under the [MIT License](LICENSE). VLC, which the built app
+loads or bundles, has its own licenses; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) before distributing a built app.
 
-```sh
-python3 scripts/build-app.py --external-vlc
-```
-
-The app is signed locally with an ad-hoc signature. It has not been notarized for
-distribution. See [third-party notices](THIRD_PARTY_NOTICES.md) before distribution.
-
-## Source layout
-
-- `AirwaveCore`: tuner HTTP client, lineup models, and local channel library.
-- `VLCBridge`: a small typed C bridge to the public LibVLC 3 API.
-- `Airwave`: SwiftUI views, application state, keyboard/window integration, and playback.
-- `scripts/build-app.py`: compile, package, create an icon, and sign locally.
-
-Blocking playback operations run on one serial background queue. UI updates run
-on the main actor. Generation checks discard obsolete channel-switch requests.
-Device authentication tokens are used in memory only for the official guide.
-
-References: [SiliconDust HTTP API](https://info.hdhomerun.com/info/http_api),
-[LibVLC 3](https://videolan.videolan.me/vlc-3.0/),
+References: [HDHomeRun HTTP API](https://info.hdhomerun.com/info/http_api),
 [HDHomeRun guide API](https://github.com/Silicondust/documentation/wiki/Guide-API-Guide),
-[hdhomerun-mcp](https://github.com/Knuckles-Team/hdhomerun-mcp).
+[LibVLC 3](https://videolan.videolan.me/vlc-3.0/).

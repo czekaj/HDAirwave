@@ -1,5 +1,5 @@
 import Foundation
-import AirwaveCore
+import HDAirwaveCore
 
 @MainActor
 final class GuideController: ObservableObject {
@@ -78,7 +78,7 @@ final class GuideController: ObservableObject {
         let titles = [
             ["Bay Area Today", "The Morning Report", "Local Stories", "The Daily Brief", "News at Noon", "Around the Bay", "Afternoon Update", "Evening News"],
             ["City Life", "In the Kitchen", "Coast to Coast", "The Interview", "Bay Area Living", "On the Record", "Today's Headlines", "The Big Picture"],
-            ["Nature", "American Experience", "NOVA", "Finding Your Roots", "Independent Lens", "PBS NewsHour", "Science Now", "The Great Outdoors"]
+            ["Wild Places", "History Hour", "Science Now", "Family Roots", "Independent Voices", "Evening Report", "How It Works", "The Great Outdoors"]
         ]
         let stations = channels.enumerated().map { index, channel in
             let names = titles[index == 4 ? 2 : index % 2]

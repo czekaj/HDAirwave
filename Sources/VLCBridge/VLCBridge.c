@@ -135,7 +135,7 @@ static int sourceConnect(Source *s) {
     freeaddrinfo(found);
     if (connected != 0) return -1;
     char request[2048];
-    int length = snprintf(request, sizeof(request), "GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: Airwave\r\nConnection: close\r\n\r\n", path, host);
+    int length = snprintf(request, sizeof(request), "GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: HDAirwave\r\nConnection: close\r\n\r\n", path, host);
     if (length <= 0 || length >= (int)sizeof(request) || send(fd, request, (size_t)length, 0) != length) return -1;
     char header[8192]; size_t used = 0;
     while (used < sizeof(header)) {

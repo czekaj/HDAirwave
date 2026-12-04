@@ -2,12 +2,12 @@ import AppKit
 import SwiftUI
 
 @main
-struct AirwaveApp: App {
+struct HDAirwaveApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = AppModel.shared
 
     var body: some Scene {
-        Window("Airwave", id: "main") {
+        Window("HDAirwave", id: "main") {
             ContentView(model: model)
         }
         .defaultSize(width: 1280, height: 820)

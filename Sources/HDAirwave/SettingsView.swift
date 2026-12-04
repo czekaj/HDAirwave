@@ -1,15 +1,13 @@
 import SwiftUI
+import HDAirwaveCore
 
 struct SettingsView: View {
     @ObservedObject var model: AppModel
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             HStack(spacing: 12) {
-                AirwaveMark(size: 38)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Make yourself at home.").font(.system(size: 21, weight: .medium)).tracking(-0.6)
-                    Text("Airwave settings").font(.system(size: 11)).foregroundStyle(Theme.muted)
-                }
+                HDAirwaveMark(size: 38)
+                Text("Settings").font(.system(size: 21, weight: .medium)).tracking(-0.6)
                 Spacer()
                 IconButton(symbol: "xmark", help: "Close settings") { model.showingSettings = false }
             }
@@ -17,7 +15,7 @@ struct SettingsView: View {
                 sectionLabel("YOUR TUNER")
                 Text("IP address or hostname").font(.system(size: 12))
                 HStack(spacing: 10) {
-                    TextField("192.168.1.140", text: $model.address).textFieldStyle(.roundedBorder)
+                    TextField(TunerClient.defaultAddress, text: $model.address).textFieldStyle(.roundedBorder)
                         .font(.system(size: 12, design: .monospaced)).onSubmit { model.connect() }
                         .accessibilityLabel("Tuner address")
                     Button(model.connecting ? "Connecting…" : "Connect") { model.connect() }
@@ -97,7 +95,7 @@ struct SettingsView: View {
                 Button("Clear recent channels") { model.clearRecent() }.font(.system(size: 11))
             }
             HStack {
-                Text("AIRWAVE  /  1.1").font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(1).foregroundStyle(Theme.muted)
+                Text("HDAIRWAVE  /  \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")").font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(1).foregroundStyle(Theme.muted)
                 Spacer()
                 Text("Built for the lean-back moments.").font(.system(size: 10)).foregroundStyle(Theme.muted)
             }.padding(.top, 7)

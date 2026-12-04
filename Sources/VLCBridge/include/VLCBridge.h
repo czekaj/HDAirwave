@@ -1,5 +1,5 @@
-#ifndef AIRWAVE_VLC_BRIDGE_H
-#define AIRWAVE_VLC_BRIDGE_H
+#ifndef HDAIRWAVE_VLC_BRIDGE_H
+#define HDAIRWAVE_VLC_BRIDGE_H
 #include <stdint.h>
 typedef struct AWPlayer AWPlayer;
 typedef struct { int state; int64_t time; unsigned width; unsigned height; int audioTrack; int subtitleTrack; int volume; int muted;

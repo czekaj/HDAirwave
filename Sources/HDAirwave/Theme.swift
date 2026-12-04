@@ -35,7 +35,7 @@ struct AccentButtonStyle: ButtonStyle {
     }
 }
 
-struct AirwaveMark: View {
+struct HDAirwaveMark: View {
     var size: CGFloat = 34
     var body: some View {
         ZStack {

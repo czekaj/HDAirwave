@@ -2,15 +2,14 @@
 import PackageDescription
 
 let package = Package(
-    name: "Airwave",
+    name: "HDAirwave",
     platforms: [.macOS(.v14)],
-    products: [.executable(name: "Airwave", targets: ["Airwave"])],
+    products: [.executable(name: "HDAirwave", targets: ["HDAirwave"])],
     targets: [
-        .target(name: "AirwaveCore"),
+        .target(name: "HDAirwaveCore"),
         .target(name: "VLCBridge", publicHeadersPath: "include"),
-        .executableTarget(name: "Airwave", dependencies: ["AirwaveCore", "VLCBridge"],
-                          linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks/VLC/lib"])]),
-        .testTarget(name: "AirwaveCoreTests", dependencies: ["AirwaveCore"])
+        .executableTarget(name: "HDAirwave", dependencies: ["HDAirwaveCore", "VLCBridge"]),
+        .testTarget(name: "HDAirwaveCoreTests", dependencies: ["HDAirwaveCore"])
     ],
     swiftLanguageModes: [.v5]
 )

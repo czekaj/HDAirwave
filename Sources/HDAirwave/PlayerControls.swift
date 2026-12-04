@@ -14,12 +14,15 @@ struct PlayerControls: View {
                 }.buttonStyle(.plain).disabled(model.player.state.isBusy)
                     .accessibilityLabel(model.player.state == .playing ? "Pause" : "Play").help("Play / pause (Space)")
                 if let channel = model.selectedChannel {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(channel.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                        HStack(spacing: 7) {
-                            Text("Channel \(channel.number)")
-                            if !model.player.resolution.isEmpty { Text("·"); Text(model.player.resolution) }
-                        }.font(.system(size: 9)).foregroundStyle(Theme.muted)
+                    // The header above the video names the channel; it is hidden in full screen.
+                    if model.isFullScreen {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(channel.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                            Text("Channel \(channel.number)").font(.system(size: 9)).foregroundStyle(Theme.muted)
+                        }
+                    }
+                    if !model.player.resolution.isEmpty {
+                        Text(model.player.resolution).font(.system(size: 9)).foregroundStyle(Theme.muted)
                     }
                     Button { model.toggleFavorite(channel) } label: {
                         Image(systemName: model.library.isFavorite(channel) ? "star.fill" : "star")
