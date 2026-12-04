@@ -34,6 +34,8 @@ Features:
 - Clear connection, protected-channel, and playback-error states.
 - Visible CC controls in both players for captions and subtitle tracks carried
   inside the channel's broadcast stream.
+- Sound on NextGen TV (ATSC 3.0) channels, whose Dolby AC-4 audio is converted
+  to Dolby Digital while you watch. Requires the HDHomeRun app; see below.
 
 Protected channels require a player that supports their content protection.
 Recording and a disk-backed pause/rewind buffer are not implemented.
@@ -101,6 +103,24 @@ channel starts sending them. This preference carries across channel changes.
 Captions are rendered in the video and move with it between the main window and
 mini-player.
 
+## NextGen TV (ATSC 3.0) audio
+
+NextGen TV channels (lineup `AudioCodec` of `AC4`) carry Dolby AC-4 audio, which
+neither VLC 3 nor macOS can decode. For these channels Airwave reads the tuner
+stream itself, decodes the AC-4 audio with the decoder bundled in the installed
+HDHomeRun app (`/Applications/HDHomeRun.app`), converts it to stereo Dolby Digital,
+and passes the stream to the playback engine. Video, captions and timing are
+unchanged. The conversion uses a small fraction of one CPU core.
+
+Some broadcasts carry an immersive (3D) AC-4 mix that this decoder can't read.
+Airwave then offers only the tracks that do decode, usually a stereo track, which
+can be labelled with another language by the station. If the HDHomeRun app isn't
+installed, its decoder version isn't supported, or no track decodes, the video
+shows a short note explaining why there is no sound.
+
+The HDHomeRun app's decoder is loaded at runtime from that app and is not bundled
+with Airwave.
+
 ## Development and offline checks
 
 ```sh
@@ -140,6 +160,14 @@ Add `--require-mini-controls` with `--require-drag` to check real pointer action
 mute/unmute, pause/resume, captions off/on, change channel, drag, return, then close
 the mini-player when the check opens it again. The report checks the playback
 engine state and main-window restoration after these interactions.
+
+To check NextGen TV audio conversion offline, run the check against a short local
+ATSC 3.0 recording with `--ac4`. The report includes `convertedAudioStreams`:
+
+```sh
+open -n build/Airwave.app --args --playback-check --sample /absolute/path/to/atsc3.ts --ac4 --report /tmp/airwave-ac4-check.json
+```
+
 All automated tests use a mock transport or local files. Do not point tests at the
 live tuner. Live verification needs the owner's approval for the exact requests
 and bounded playback session before connecting.

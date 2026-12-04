@@ -70,7 +70,9 @@ final class AppModel: ObservableObject {
         if isDemo {
             let sample = demoURL ?? URL(fileURLWithPath: "/tmp/airwave-preview-not-loaded.ts")
             let entries = [("2.1", "KTVU FOX 2"), ("4.1", "KRON 4"), ("5.1", "KPIX CBS"), ("7.1", "KGO ABC 7"), ("9.1", "KQED"), ("11.1", "NBC Bay Area"), ("20.1", "KOFY TV"), ("44.1", "KBCW")]
-            channels = entries.map { Channel(number: $0.0, name: $0.1, streamURL: sample, isHD: true) }
+            // --ac4 marks the sample as an ATSC 3.0 recording whose AC-4 audio needs conversion.
+            let audio = args.contains("--ac4") ? "AC4" : nil
+            channels = entries.map { Channel(number: $0.0, name: $0.1, streamURL: sample, isHD: true, audioCodec: audio) }
             library.toggleFavorite(channels[0]); library.toggleFavorite(channels[4])
             device = TunerDevice(name: "Preview", model: "Local sample")
             guide.loadPreview(channels: channels)
@@ -143,7 +145,7 @@ final class AppModel: ObservableObject {
             components.queryItems = query
             url = components.url ?? url
         }
-        player.play(url)
+        player.play(url, convertAudio: channel.needsAudioConversion)
         showingGuide = false
     }
 

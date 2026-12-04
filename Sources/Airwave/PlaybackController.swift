@@ -57,6 +57,9 @@ final class PlaybackController: ObservableObject {
     @Published private(set) var selectedAudio: Int32 = -1
     @Published private(set) var selectedSubtitle: Int32 = -1
     @Published private(set) var captionsPreferred = false
+    /// Explains missing sound on a channel whose audio can't be converted.
+    @Published private(set) var audioNotice: String?
+    @Published private(set) var convertedAudioStreams = -1
     private(set) var engineVolume: Int32 = -1
     private(set) var engineMuted = false
     @Published var volume: Double = 75 { didSet { updateVolume() } }
@@ -124,17 +127,28 @@ final class PlaybackController: ObservableObject {
         startEngine()
     }
 
-    func play(_ url: URL) {
+    func play(_ url: URL, convertAudio: Bool = false) {
         guard ready else { return }
         activeURL = url; state = .opening; openedAt = Date(); didNotifyStarted = false
         resolution = ""; elapsed = 0; audioTracks = []; subtitleTracks = []
         selectedSubtitle = -1; captionPreferencePending = true
+        audioNotice = nil; convertedAudioStreams = -1
         request = worker.nextGeneration()
         let token = request, caching = cachingMilliseconds
         worker.queue.async { [worker, weak self] in
             guard worker.isLatest(token) else { return }
             worker.generation = token
-            let result = aw_play(worker.player, url.absoluteString, Int32(caching))
+            var reason = [CChar](repeating: 0, count: 256)
+            let canConvert = convertAudio && aw_audio_conversion_available(&reason, 256) == 1
+            if convertAudio && !canConvert {
+                let message = String(cString: reason)
+                Task { @MainActor [weak self] in
+                    guard self?.request == token else { return }
+                    self?.audioNotice = "No sound: this NextGen TV channel uses Dolby AC-4 audio. \(message)"
+                }
+            }
+            let location = url.isFileURL ? "file://" + url.path : url.absoluteString
+            let result = aw_play(worker.player, location, Int32(caching), canConvert ? 1 : 0)
             if result != 0 {
                 Task { @MainActor [weak self] in
                     guard self?.request == token else { return }
@@ -156,6 +170,7 @@ final class PlaybackController: ObservableObject {
         request = worker.nextGeneration(); activeURL = nil; state = .stopped
         resolution = ""; audioTracks = []; subtitleTracks = []; elapsed = 0
         selectedSubtitle = -1; captionPreferencePending = false
+        audioNotice = nil; convertedAudioStreams = -1
         let token = request
         worker.queue.async { [worker] in
             guard worker.isLatest(token) else { return }
@@ -213,6 +228,12 @@ final class PlaybackController: ObservableObject {
             selectTrack(captionsPreferred ? preferred.id : -1, subtitles: true)
         }
         engineVolume = snapshot.volume; engineMuted = snapshot.muted == 1
+        if snapshot.convertedAudio != convertedAudioStreams && snapshot.convertedAudio >= 0 {
+            convertedAudioStreams = Int(snapshot.convertedAudio)
+            if snapshot.convertedAudio == 0 {
+                audioNotice = "No sound: this channel's Dolby AC-4 audio uses a format Airwave can't decode yet."
+            }
+        }
         switch snapshot.state {
         case 3:
             state = .playing

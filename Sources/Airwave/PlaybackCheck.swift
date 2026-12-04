@@ -36,6 +36,12 @@ final class PlaybackCheck {
             guard player.state == .playing, !player.resolution.isEmpty, player.elapsed > 1000 else { return }
             let audioCount = player.audioTracks.filter { $0.id >= 0 }.count
             guard audioCount > 0 else { return }
+            if args.contains("--ac4") {
+                // An ATSC 3.0 sample: its AC-4 audio must reach the player as converted AC-3.
+                guard player.convertedAudioStreams >= 0 else { return }
+                guard player.convertedAudioStreams > 0 else { finish(error: player.audioNotice ?? "No AC-4 stream converted"); return }
+                report["convertedAudioStreams"] = player.convertedAudioStreams
+            }
             report["video"] = player.resolution; report["audioTracks"] = audioCount
             report["playbackVerifiedSeconds"] = Date().timeIntervalSince(started)
             initialTime = player.elapsed; player.togglePause(); stage = 2

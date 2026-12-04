@@ -24,12 +24,15 @@ final class AirwaveCoreTests: XCTestCase {
         let json = """
         [{"GuideNumber":"9.1","GuideName":"Télévision 日本","URL":"http://tuner.test:5004/auto/v9.1","HD":1,"Favorite":true},
         {"GuideNumber":"3","GuideName":"Protected","URL":"http://tuner.test:5004/auto/v3","Tags":"favorite, drm"},
-        {"GuideNumber":"10.2","GuideName":"SD","URL":"http://tuner.test:5004/auto/v10.2","DRM":0}]
+        {"GuideNumber":"10.2","GuideName":"SD","URL":"http://tuner.test:5004/auto/v10.2","DRM":0,"AudioCodec":"AC3"},
+        {"GuideNumber":"104.1","GuideName":"NextGen","URL":"http://tuner.test:5004/auto/v104.1","VideoCodec":"HEVC","AudioCodec":"AC4"}]
         """
         let values = try JSONDecoder().decode([Channel].self, from: Data(json.utf8))
         XCTAssertEqual(values[0].name, "Télévision 日本"); XCTAssertTrue(values[0].isHD)
         XCTAssertTrue(values[0].tunerFavorite); XCTAssertTrue(values[1].isProtected)
         XCTAssertTrue(values[1].tunerFavorite); XCTAssertFalse(values[2].isHD)
+        XCTAssertFalse(values[0].needsAudioConversion); XCTAssertFalse(values[2].needsAudioConversion)
+        XCTAssertEqual(values[3].audioCodec, "AC4"); XCTAssertTrue(values[3].needsAudioConversion)
         XCTAssertEqual(try JSONDecoder().decode([Channel].self, from: JSONEncoder().encode(values)), values)
     }
 

@@ -1,0 +1,18 @@
+#ifndef AIRWAVE_AC4_REMUX_H
+#define AIRWAVE_AC4_REMUX_H
+#include <stddef.h>
+#include <stdint.h>
+
+// Converts the Dolby AC-4 audio of an ATSC 3.0 MPEG transport stream to AC-3,
+// which VLC 3 can play. Video, captions and timing pass through unchanged.
+// The AC-4 decoder is the one bundled with the installed HDHomeRun app.
+typedef struct AWRemux AWRemux;
+typedef struct { unsigned decoded; unsigned encoded; unsigned errors; unsigned streams; unsigned working; unsigned failed; } AWRemuxStats;
+
+int aw_remux_available(char *reason, unsigned reasonSize);
+AWRemux *aw_remux_new(void);
+void aw_remux_free(AWRemux *);
+void aw_remux_feed(AWRemux *, const uint8_t *data, size_t size);
+size_t aw_remux_read(AWRemux *, uint8_t *output, size_t capacity);
+AWRemuxStats aw_remux_stats(const AWRemux *);
+#endif

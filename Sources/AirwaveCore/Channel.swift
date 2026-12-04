@@ -8,16 +8,20 @@ public struct Channel: Codable, Identifiable, Equatable, Sendable {
     public let isProtected: Bool
     public let tunerFavorite: Bool
     public let logoURL: URL?
+    /// The tuner's audio codec name, such as "AC3", or "AC4" for ATSC 3.0 (NextGen TV).
+    public let audioCodec: String?
     public var id: String { number }
+    /// AC-4 audio needs conversion before the playback engine can play it.
+    public var needsAudioConversion: Bool { audioCodec?.uppercased() == "AC4" }
 
     public init(number: String, name: String, streamURL: URL, isHD: Bool = false,
-                isProtected: Bool = false, tunerFavorite: Bool = false, logoURL: URL? = nil) {
+                isProtected: Bool = false, tunerFavorite: Bool = false, logoURL: URL? = nil, audioCodec: String? = nil) {
         self.number = number; self.name = name; self.streamURL = streamURL
         self.isHD = isHD; self.isProtected = isProtected; self.tunerFavorite = tunerFavorite
-        self.logoURL = logoURL
+        self.logoURL = logoURL; self.audioCodec = audioCodec
     }
 
-    enum CodingKeys: String, CodingKey { case number = "GuideNumber", name = "GuideName", streamURL = "URL", hd = "HD", drm = "DRM", favorite = "Favorite", tags = "Tags", logo = "ImageURL" }
+    enum CodingKeys: String, CodingKey { case number = "GuideNumber", name = "GuideName", streamURL = "URL", hd = "HD", drm = "DRM", favorite = "Favorite", tags = "Tags", logo = "ImageURL", audio = "AudioCodec" }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -34,6 +38,7 @@ public struct Channel: Codable, Identifiable, Equatable, Sendable {
         isProtected = flag(.drm) || tags.contains("drm")
         tunerFavorite = flag(.favorite) || tags.contains("favorite")
         logoURL = try? c.decode(URL.self, forKey: .logo)
+        audioCodec = try? c.decode(String.self, forKey: .audio)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -41,7 +46,7 @@ public struct Channel: Codable, Identifiable, Equatable, Sendable {
         try c.encode(number, forKey: .number); try c.encode(name, forKey: .name)
         try c.encode(streamURL, forKey: .streamURL); try c.encode(isHD, forKey: .hd)
         try c.encode(isProtected, forKey: .drm); try c.encode(tunerFavorite, forKey: .favorite)
-        try c.encodeIfPresent(logoURL, forKey: .logo)
+        try c.encodeIfPresent(logoURL, forKey: .logo); try c.encodeIfPresent(audioCodec, forKey: .audio)
     }
 
     public func matches(_ query: String) -> Bool {

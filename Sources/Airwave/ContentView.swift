@@ -48,6 +48,16 @@ struct ContentView: View {
                     welcome
                 } else {
                     playbackOverlay
+                    if let notice = model.player.audioNotice, model.player.state.isActive {
+                        VStack {
+                            Label(notice, systemImage: "speaker.slash")
+                                .font(.system(size: 11)).foregroundStyle(.white.opacity(0.9))
+                                .padding(.horizontal, 12).padding(.vertical, 7)
+                                .background(.black.opacity(0.72), in: Capsule())
+                                .padding(.top, 14)
+                            Spacer()
+                        }.allowsHitTesting(false)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
