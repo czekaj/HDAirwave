@@ -35,7 +35,13 @@ final class AppModel: ObservableObject {
     @Published var showingSignal = false
     @Published var sidebarVisible = true
     @Published var alwaysOnTop = false { didSet { mainWindow?.level = alwaysOnTop ? .floating : .normal } }
-    @Published var isFullScreen = false
+    @Published var isFullScreen = false { didSet { if isFullScreen != oldValue { fullScreenChanged() } } }
+    /// In full screen the controls sit over the video. They hide while a channel
+    /// plays and come back when the pointer moves or a shortcut key is pressed.
+    @Published var controlsVisible = true
+    var pointerOverControls = false
+    private var lastActivity = Date()
+    private var controlsTimer: Timer?
     @Published var searchFocusRequest = UUID()
     @Published var buffering: Int = 500 {
         didSet { player.cachingMilliseconds = buffering; UserDefaults.standard.set(buffering, forKey: "buffering") }
@@ -170,6 +176,36 @@ final class AppModel: ObservableObject {
         let current = playable.firstIndex { $0.id == selectedChannel?.id } ?? (offset > 0 ? -1 : 0)
         watch(playable[(current + offset + playable.count) % playable.count])
     }
+
+    /// Shows the full screen controls and restarts the wait before they hide.
+    func showControls() {
+        guard isFullScreen else { return }
+        lastActivity = Date()
+        if !controlsVisible { controlsVisible = true }
+    }
+
+    private func fullScreenChanged() {
+        controlsTimer?.invalidate(); controlsTimer = nil
+        controlsVisible = true; pointerOverControls = false
+        guard isFullScreen else { return }
+        lastActivity = Date()
+        controlsTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.hideControlsWhenIdle() }
+        }
+    }
+
+    private func hideControlsWhenIdle() {
+        // Controls stay while the pointer rests on them, while a panel is open,
+        // while nothing is playing, and for VoiceOver, which reads them in place.
+        guard isFullScreen, controlsVisible, player.state == .playing, !pointerOverControls,
+              !showingSignal, !showingSettings, !NSWorkspace.shared.isVoiceOverEnabled,
+              Date().timeIntervalSince(lastActivity) >= Self.controlsDelay else { return }
+        controlsVisible = false
+        if let window = mainWindow, window.isKeyWindow, window.frame.contains(NSEvent.mouseLocation) {
+            NSCursor.setHiddenUntilMouseMoves(true)
+        }
+    }
+    static let controlsDelay: TimeInterval = 3
 
     func toggleFullScreen() {
         if miniPlayerVisible { miniPlayer.restore() }

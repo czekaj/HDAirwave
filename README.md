@@ -68,7 +68,9 @@ play. HDAirwave converts it as you watch, so those channels have sound.
 ### And the details
 
 - Closed captions (CEA-608/708) and subtitle tracks, with a choice of caption service.
-- Audio track selection, volume, mute, full screen, and keep-on-top.
+- Full screen that shows only the picture. Move the pointer to bring up the
+  controls; they hide again after a few seconds.
+- Audio track selection, volume, mute, and keep-on-top.
 - Smooth playback of interlaced broadcasts.
 - Adjustable buffering, from 250 ms to 1.5 s.
 - A [keyboard shortcut](#keyboard-shortcuts) for everything you do often.
@@ -124,8 +126,10 @@ it locally (ad hoc). Pass `--vlc /path/to/VLC.app` for another location, or
 | ⌘. | Stop |
 | ⌘, | Settings |
 
-Double-click the video for full screen. Double-click the Mini Player to return to
-the main window. Closing the Mini Player stops playback.
+Double-click the video for full screen, and press **F** or **Esc** to leave it. In
+full screen the controls appear when you move the pointer or use a shortcut.
+Double-click the Mini Player to return to the main window. Closing the Mini Player
+stops playback.
 
 ## What HDAirwave connects to
 
@@ -256,8 +260,8 @@ python3 scripts/make-screenshots.py
 
 The script turns each still into a short sample video, one per sample channel, and
 starts the app with `--screenshots`. The app opens each view in turn, saves
-`player.png`, `signal.png`, `guide.png`, `settings.png` and `mini-player.png`, and
-quits. It captures only its own windows and never contacts a tuner or the guide
+`player.png`, `signal.png`, `guide.png`, `settings.png`, `mini-player.png` and two
+pictures of the full screen layout, and quits. It captures only its own windows and never contacts a tuner or the guide
 service. The script then writes the README images to `docs/screenshots`.
 
 `--sample` also accepts a folder with one file per channel, named by channel number

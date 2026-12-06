@@ -34,6 +34,21 @@ struct ContentView: View {
     }
 
     private var playerPanel: some View {
+        // In a window the controls sit under the video. In full screen the video
+        // fills the screen and the controls lie over it while the pointer is in use.
+        ZStack(alignment: .bottom) {
+            videoArea
+            if model.isFullScreen, model.selectedChannel != nil, model.controlsVisible {
+                PlayerControls(model: model).onHover { model.pointerOverControls = $0 }.transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: model.controlsVisible)
+        .background(Color.black)
+        .clipShape(RoundedRectangle(cornerRadius: model.isFullScreen ? 0 : 16))
+        .overlay { if !model.isFullScreen { RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.line) } }
+    }
+
+    private var videoArea: some View {
         VStack(spacing: 0) {
             ZStack {
                 Color.black
@@ -63,11 +78,8 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
             .onTapGesture(count: 2) { model.toggleFullScreen() }
-            if model.selectedChannel != nil { PlayerControls(model: model) }
+            if model.selectedChannel != nil, !model.isFullScreen { PlayerControls(model: model) }
         }
-        .background(Color.black)
-        .clipShape(RoundedRectangle(cornerRadius: model.isFullScreen ? 0 : 16))
-        .overlay { RoundedRectangle(cornerRadius: model.isFullScreen ? 0 : 16).strokeBorder(Theme.line) }
     }
 
     private var welcome: some View {

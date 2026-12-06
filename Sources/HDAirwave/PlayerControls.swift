@@ -16,9 +16,11 @@ struct PlayerControls: View {
                 if let channel = model.selectedChannel {
                     // The header above the video names the channel; it is hidden in full screen.
                     if model.isFullScreen {
+                        let program = model.guide.nowAndNext(channel, at: Date()).now
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(channel.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                            Text("Channel \(channel.number)").font(.system(size: 9)).foregroundStyle(Theme.muted)
+                            Text(program?.title ?? channel.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                            Text(program == nil ? "Channel \(channel.number)" : "\(channel.name)  ·  \(channel.number)")
+                                .font(.system(size: 10)).foregroundStyle(Theme.muted).lineLimit(1)
                         }
                     }
                     if !model.player.resolution.isEmpty {
@@ -47,7 +49,7 @@ struct PlayerControls: View {
                     IconButton(symbol: "arrow.down.right.and.arrow.up.left", help: "Exit full screen (F)") { model.toggleFullScreen() }
                 }
             }.padding(.horizontal, 17).padding(.vertical, 15)
-        }.background(Color(hex: 0x191D20))
+        }.background(Color(hex: 0x191D20).opacity(model.isFullScreen ? 0.9 : 1))   // over the video in full screen
     }
 
     private var volumeControls: some View {

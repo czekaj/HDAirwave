@@ -47,10 +47,19 @@ final class ScreenshotMaker {
         case 5:
             guard ticks >= 4, let sheet = main.attachedSheet else { return }
             save([sheet], as: "settings"); model.showingSettings = false; watch("2.1"); next()
-        case 6:
+        case 6:   // the full screen layout, shown in the window so the display is left alone
             guard model.player.state == .playing, ticks >= 8 else { return }
-            model.miniPlayer.show(); next()
+            model.isFullScreen = true; next()
         case 7:
+            guard ticks >= 3 else { return }
+            save([main], as: "full-screen-controls"); model.controlsVisible = false; next()
+        case 8:
+            guard ticks >= 2 else { return }
+            save([main], as: "full-screen"); model.isFullScreen = false; next()
+        case 9:
+            guard ticks >= 3 else { return }
+            model.miniPlayer.show(); next()
+        case 10:
             guard ticks >= 5, let mini = model.miniPlayer.window else { return }
             save([mini], as: "mini-player"); finish(nil)
         default: break

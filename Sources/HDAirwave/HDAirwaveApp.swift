@@ -53,6 +53,7 @@ struct HDAirwaveApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var keyboardMonitor: Any?
+    private var pointerMonitor: Any?
     private var playbackCheck: PlaybackCheck?
     private var screenshots: ScreenshotMaker?
 
@@ -66,9 +67,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                   (keyWindow === AppModel.shared.mainWindow || keyWindow === AppModel.shared.miniPlayer.window),
                   keyWindow.attachedSheet == nil,
                   !AppModel.shared.showingSettings else { return event }
+            AppModel.shared.showControls()   // in full screen, a shortcut also shows what changed
             switch event.keyCode {
             case 125: AppModel.shared.changeChannel(1); return nil
             case 126: AppModel.shared.changeChannel(-1); return nil
+            case 53 where AppModel.shared.isFullScreen: AppModel.shared.toggleFullScreen(); return nil   // Esc
             default:
                 switch event.charactersIgnoringModifiers?.lowercased() {
                 case " ": AppModel.shared.togglePlayback(); return nil
@@ -78,6 +81,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 default: return event
                 }
             }
+        }
+        // In full screen the controls return when the pointer moves or the video is clicked.
+        pointerMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDown, .rightMouseDown, .scrollWheel]) { event in
+            if event.window === AppModel.shared.mainWindow,
+               event.type != .mouseMoved || event.deltaX != 0 || event.deltaY != 0 { AppModel.shared.showControls() }
+            return event
         }
         if ProcessInfo.processInfo.arguments.contains("--playback-check") {
             playbackCheck = PlaybackCheck(model: .shared)
@@ -122,6 +131,7 @@ final class WindowProbe: NSView {
         window.titlebarAppearsTransparent = true
         window.backgroundColor = NSColor(Theme.background)
         window.isMovableByWindowBackground = true
+        window.acceptsMouseMovedEvents = true   // full screen shows its controls on pointer movement
         window.collectionBehavior.insert(.fullScreenPrimary)
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = [
