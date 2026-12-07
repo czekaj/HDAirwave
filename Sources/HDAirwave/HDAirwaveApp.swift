@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-@main
 struct HDAirwaveApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = AppModel.shared

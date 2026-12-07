@@ -1,101 +1,39 @@
 #include "AC4Remux.h"
-#include <dlfcn.h>
-#include <pthread.h>
-#include <stdio.h>
+#include "AC4Decoder.h"
+#include <crt_externs.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <mach-o/dyld.h>
+#include <poll.h>
+#include <signal.h>
+#include <spawn.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
 
-// ---- FFmpeg 8.1 interface (libavcodec 62, libavutil 60, libswresample 6) ----
-// The HDHomeRun app ships an LGPL FFmpeg build with an AC-4 decoder and an AC-3
-// encoder. These declarations mirror the parts of FFmpeg 8.1's public structs
-// used here. Loading is refused for any other major version, whose layout may differ.
-typedef struct { int order; int nb_channels; union { uint64_t mask; void *map; } u; void *opaque; } FFLayout;
-typedef struct { void *buf; int64_t pts, dts; uint8_t *data; int size; } FFPacket;
-typedef struct { uint8_t *data[8]; int linesize[8]; uint8_t **extended_data; int width, height, nb_samples, format; } FFFrame;
-enum { FRAME_SAMPLE_RATE = 180, FRAME_CH_LAYOUT = 384, CONTEXT_SAMPLE_FMT = 348 };
-enum { SAMPLE_FMT_FLTP = 8, CHANNEL_ORDER_NATIVE = 1, LOG_QUIET = -8 };
-#define FF_NOPTS ((int64_t)UINT64_C(0x8000000000000000))
-#define FF_EAGAIN (-35)
-
-static const char *const libraryPaths[] = {
-    "/Applications/HDHomeRun.app/Contents/Frameworks/ffmpeg.framework/ffmpeg",
-    "/Applications/HDHomeRun.app/Contents/Frameworks/ffmpeg.framework/Versions/A/ffmpeg",
-};
-
-static struct {
-    int ok; char reason[256];
-    unsigned (*codecVersion)(void), (*utilVersion)(void), (*resampleVersion)(void);
-    const void *(*findDecoder)(const char *), *(*findEncoder)(const char *);
-    void *(*allocContext)(const void *);
-    int (*open)(void *, const void *, void **);
-    void (*freeContext)(void **);
-    int (*sendPacket)(void *, const void *), (*receiveFrame)(void *, void *);
-    int (*sendFrame)(void *, const void *), (*receivePacket)(void *, void *);
-    void *(*packetAlloc)(void); void (*packetFree)(void **); void (*packetUnref)(void *);
-    void *(*frameAlloc)(void); void (*frameFree)(void **);
-    int (*frameBuffer)(void *, int), (*frameWritable)(void *);
-    int (*setInt)(void *, const char *, int64_t, int);
-    int (*setLayout)(void *, const char *, const FFLayout *, int);
-    int (*copyLayout)(FFLayout *, const FFLayout *); void (*freeLayout)(FFLayout *);
-    int (*swrAlloc)(void **, const FFLayout *, int, int, const FFLayout *, int, int, int, void *);
-    int (*swrInit)(void *); void (*swrFree)(void **);
-    int (*swrConvert)(void *, uint8_t **, int, const uint8_t **, int);
-    void (*logLevel)(int);
-} ff;
-static pthread_once_t loadOnce = PTHREAD_ONCE_INIT;
-
-static void loadLibrary(void) {
-    void *handle = NULL;
-    for (size_t i = 0; i < sizeof(libraryPaths) / sizeof(*libraryPaths) && !handle; i++)
-        handle = dlopen(libraryPaths[i], RTLD_NOW | RTLD_LOCAL);
-    if (!handle) { snprintf(ff.reason, sizeof(ff.reason), "Install the HDHomeRun app to hear NextGen TV channels."); return; }
-#define FIND(field, name) do { *(void **)(&ff.field) = dlsym(handle, name); if (!ff.field) { snprintf(ff.reason, sizeof(ff.reason), "This version of the HDHomeRun app isn't supported yet for NextGen TV sound (missing %s).", name); return; } } while (0)
-    FIND(codecVersion, "avcodec_version"); FIND(utilVersion, "avutil_version"); FIND(resampleVersion, "swresample_version");
-    if (ff.codecVersion() >> 16 != 62 || ff.utilVersion() >> 16 != 60 || ff.resampleVersion() >> 16 != 6) {
-        snprintf(ff.reason, sizeof(ff.reason), "This version of the HDHomeRun app isn't supported yet for NextGen TV sound (libavcodec %u).", ff.codecVersion() >> 16);
-        return;
-    }
-    FIND(findDecoder, "avcodec_find_decoder_by_name"); FIND(findEncoder, "avcodec_find_encoder_by_name");
-    FIND(allocContext, "avcodec_alloc_context3"); FIND(open, "avcodec_open2"); FIND(freeContext, "avcodec_free_context");
-    FIND(sendPacket, "avcodec_send_packet"); FIND(receiveFrame, "avcodec_receive_frame");
-    FIND(sendFrame, "avcodec_send_frame"); FIND(receivePacket, "avcodec_receive_packet");
-    FIND(packetAlloc, "av_packet_alloc"); FIND(packetFree, "av_packet_free"); FIND(packetUnref, "av_packet_unref");
-    FIND(frameAlloc, "av_frame_alloc"); FIND(frameFree, "av_frame_free");
-    FIND(frameBuffer, "av_frame_get_buffer"); FIND(frameWritable, "av_frame_make_writable");
-    FIND(setInt, "av_opt_set_int"); FIND(setLayout, "av_opt_set_chlayout");
-    FIND(copyLayout, "av_channel_layout_copy"); FIND(freeLayout, "av_channel_layout_uninit");
-    FIND(swrAlloc, "swr_alloc_set_opts2"); FIND(swrInit, "swr_init"); FIND(swrFree, "swr_free"); FIND(swrConvert, "swr_convert");
-    FIND(logLevel, "av_log_set_level");
-#undef FIND
-    if (!ff.findDecoder("ac4") || !ff.findEncoder("ac3")) {
-        snprintf(ff.reason, sizeof(ff.reason), "This version of the HDHomeRun app can't decode NextGen TV sound."); return;
-    }
-    ff.logLevel(LOG_QUIET);
-    ff.ok = 1;
-    // The library stays loaded for the life of the process.
-}
-
-int aw_remux_available(char *reason, unsigned size) {
-    pthread_once(&loadOnce, loadLibrary);
-    if (!ff.ok && reason && size) snprintf(reason, size, "%s", ff.reason);
-    return ff.ok;
-}
+int aw_remux_available(char *reason, unsigned size) { return aw_decoder_available(reason, size); }
 
 // ---- Transport stream conversion ----
-enum { TS = 188, MAX_AUDIO = 8, OUT_RATE = 48000, AC3_SAMPLES = 1536, AC3_BITRATE = 192000 };
-enum { MAX_PES = 1 << 20, DECODER_PADDING = 64, HOLD_PACKETS = 8000, MAP_CAPACITY = 1024 + 64 };
-static const FFLayout stereo = { CHANNEL_ORDER_NATIVE, 2, { 3 }, NULL };
-#define PTS_MASK ((INT64_C(1) << 33) - 1)
+enum { TS = 188, MAX_AUDIO = AW_MAX_AUDIO };
+enum { MAX_PES = 1 << 20, HOLD_PACKETS = 8000, MAP_CAPACITY = 1024 + 64 };
+// How long the decoding helper may take to start and to answer, how often a helper that
+// can't run is tried, and the longest pause before a helper that keeps faulting is started again.
+enum { START_MS = 5000, REPLY_MS = 500, HELPER_ATTEMPTS = 3, LONGEST_PAUSE_MS = 8000 };
 
 typedef struct {
     int pid;
     uint8_t *pes; size_t pesLength, pesCapacity;
-    void *decoder, *encoder, *resampler, *frame, *packet, *encodeFrame, *encodePacket;
-    FFLayout inputLayout; int inputRate, inputFormat;
-    float *fifo[2]; int fifoCount, fifoCapacity; int64_t fifoPTS; int hasPTS;
-    uint8_t continuity; int failed;
+    uint8_t continuity;   // counter of the AC-3 packets written
+    int counter;          // counter of the last AC-4 packet read, -1 before the first
+    int failed;
     unsigned successes, consecutiveErrors;
 } Audio;
+
+// The process that decodes (AC4Decoder.c). It is replaced when it faults or stops answering.
+typedef struct { pid_t pid; int requests, replies, ready; int64_t started; } Helper;
 
 struct AWRemux {
     uint8_t carry[TS]; size_t carryLength;
@@ -107,6 +45,9 @@ struct AWRemux {
     int announced; unsigned announcedMask, versionOffset;
     uint8_t held[1024]; size_t heldLength; unsigned heldPackets;   // a program map waiting for its streams to be decided
     uint8_t *out; size_t outLength, outCapacity, outPosition;
+    Helper helper; int helperUnavailable; unsigned unusable;
+    unsigned faults; int64_t restartAt;   // faults in a row, and when the next helper may start
+    uint8_t *reply; size_t replyCapacity;
     AWRemuxStats stats;
 };
 
@@ -164,35 +105,8 @@ static uint32_t crc32mpeg(const uint8_t *data, size_t size) {
 }
 
 static void closeAudio(Audio *a) {
-    if (ff.ok) {
-        ff.freeContext(&a->decoder); ff.freeContext(&a->encoder); ff.swrFree(&a->resampler);
-        ff.frameFree(&a->frame); ff.frameFree(&a->encodeFrame);
-        ff.packetFree(&a->packet); ff.packetFree(&a->encodePacket);
-        ff.freeLayout(&a->inputLayout);
-    }
-    free(a->pes); free(a->fifo[0]); free(a->fifo[1]);
+    free(a->pes);
     memset(a, 0, sizeof(*a));
-}
-
-static int openAudio(Audio *a, int pid) {
-    memset(a, 0, sizeof(*a)); a->pid = pid;
-    a->decoder = ff.allocContext(ff.findDecoder("ac4"));
-    a->encoder = ff.allocContext(ff.findEncoder("ac3"));
-    a->frame = ff.frameAlloc(); a->encodeFrame = ff.frameAlloc();
-    a->packet = ff.packetAlloc(); a->encodePacket = ff.packetAlloc();
-    if (!a->decoder || !a->encoder || !a->frame || !a->encodeFrame || !a->packet || !a->encodePacket) return 0;
-    ff.setInt(a->decoder, "threads", 1, 0);
-    if (ff.open(a->decoder, ff.findDecoder("ac4"), NULL) < 0) return 0;
-    ff.setInt(a->encoder, "ar", OUT_RATE, 0);
-    ff.setInt(a->encoder, "b", AC3_BITRATE, 0);
-    ff.setLayout(a->encoder, "ch_layout", &stereo, 0);
-    *(int *)((uint8_t *)a->encoder + CONTEXT_SAMPLE_FMT) = SAMPLE_FMT_FLTP;
-    if (ff.open(a->encoder, ff.findEncoder("ac3"), NULL) < 0) return 0;
-    FFFrame *frame = a->encodeFrame;
-    frame->nb_samples = AC3_SAMPLES; frame->format = SAMPLE_FMT_FLTP;
-    *(int *)((uint8_t *)frame + FRAME_SAMPLE_RATE) = OUT_RATE;
-    ff.copyLayout((FFLayout *)((uint8_t *)frame + FRAME_CH_LAYOUT), &stereo);
-    return ff.frameBuffer(frame, 0) >= 0;
 }
 
 static void writeAC3(AWRemux *r, Audio *a, const uint8_t *data, int size, int64_t pts) {
@@ -209,41 +123,6 @@ static void writeAC3(AWRemux *r, Audio *a, const uint8_t *data, int size, int64_
     free(pes);
 }
 
-static void encodeAvailable(AWRemux *r, Audio *a) {
-    while (a->fifoCount >= AC3_SAMPLES) {
-        FFFrame *frame = a->encodeFrame;
-        if (ff.frameWritable(frame) < 0) { r->stats.errors++; return; }
-        memcpy(frame->data[0], a->fifo[0], AC3_SAMPLES * sizeof(float));
-        memcpy(frame->data[1], a->fifo[1], AC3_SAMPLES * sizeof(float));
-        a->fifoCount -= AC3_SAMPLES;
-        memmove(a->fifo[0], a->fifo[0] + AC3_SAMPLES, (size_t)a->fifoCount * sizeof(float));
-        memmove(a->fifo[1], a->fifo[1] + AC3_SAMPLES, (size_t)a->fifoCount * sizeof(float));
-        int64_t pts = a->fifoPTS;
-        a->fifoPTS = (a->fifoPTS + AC3_SAMPLES * 90000 / OUT_RATE) & PTS_MASK;
-        if (ff.sendFrame(a->encoder, frame) < 0) { r->stats.errors++; continue; }
-        while (ff.receivePacket(a->encoder, a->encodePacket) >= 0) {
-            FFPacket *packet = a->encodePacket;
-            writeAC3(r, a, packet->data, packet->size, pts);
-            r->stats.encoded++;
-            ff.packetUnref(packet);
-        }
-    }
-}
-
-static int prepareResampler(Audio *a, const FFFrame *frame) {
-    int rate = *(const int *)((const uint8_t *)frame + FRAME_SAMPLE_RATE);
-    const FFLayout *layout = (const FFLayout *)((const uint8_t *)frame + FRAME_CH_LAYOUT);
-    int same = a->resampler && rate == a->inputRate && frame->format == a->inputFormat &&
-        layout->order == a->inputLayout.order && layout->nb_channels == a->inputLayout.nb_channels &&
-        (layout->order != CHANNEL_ORDER_NATIVE || layout->u.mask == a->inputLayout.u.mask);
-    if (same) return 1;
-    ff.swrFree(&a->resampler); ff.freeLayout(&a->inputLayout);
-    if (rate <= 0 || layout->nb_channels <= 0 || ff.copyLayout(&a->inputLayout, layout) < 0) return 0;
-    a->inputRate = rate; a->inputFormat = frame->format;
-    if (ff.swrAlloc(&a->resampler, &stereo, SAMPLE_FMT_FLTP, OUT_RATE, layout, frame->format, rate, 0, NULL) < 0) return 0;
-    return ff.swrInit(a->resampler) >= 0;
-}
-
 static void decodeFailed(AWRemux *r, Audio *a) {
     r->stats.errors++; a->consecutiveErrors++;
     // Give up on a stream this decoder can't read, such as an immersive mix, so
@@ -251,46 +130,135 @@ static void decodeFailed(AWRemux *r, Audio *a) {
     if ((a->successes == 0 && a->consecutiveErrors >= 3) || a->consecutiveErrors >= 60) a->failed = 1;
 }
 
-static void decodeFrame(AWRemux *r, Audio *a, const uint8_t *data, size_t size) {
-    FFPacket *packet = a->packet;
-    packet->data = (uint8_t *)data; packet->size = (int)size; packet->pts = packet->dts = FF_NOPTS;
-    int sent = ff.sendPacket(a->decoder, packet);
-    packet->data = NULL; packet->size = 0;
-    if (sent < 0 && sent != FF_EAGAIN) { decodeFailed(r, a); return; }
-    while (ff.receiveFrame(a->decoder, a->frame) >= 0) {
-        FFFrame *frame = a->frame;
-        r->stats.decoded++; a->successes++; a->consecutiveErrors = 0;
-        if (!prepareResampler(a, frame)) { r->stats.errors++; continue; }
-        int room = frame->nb_samples * OUT_RATE / (a->inputRate ? a->inputRate : OUT_RATE) + 512;
-        if (a->fifoCount + room > a->fifoCapacity) {
-            int capacity = (a->fifoCount + room) * 2;
-            float *left = realloc(a->fifo[0], (size_t)capacity * sizeof(float));
-            if (left) a->fifo[0] = left;
-            float *right = realloc(a->fifo[1], (size_t)capacity * sizeof(float));
-            if (right) a->fifo[1] = right;
-            if (!left || !right) continue;
-            a->fifoCapacity = capacity;
-        }
-        uint8_t *planes[2] = { (uint8_t *)(a->fifo[0] + a->fifoCount), (uint8_t *)(a->fifo[1] + a->fifoCount) };
-        int converted = ff.swrConvert(a->resampler, planes, a->fifoCapacity - a->fifoCount,
-                                      (const uint8_t **)frame->extended_data, frame->nb_samples);
-        if (converted > 0) a->fifoCount += converted;
-    }
+// ---- Decoding helper ----
+static int64_t milliseconds(void) {
+    struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
+    return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
-// Anchors buffered samples to the stream clock and resynchronizes after a gap.
-static void anchor(Audio *a, int64_t pts) {
-    if (a->hasPTS && a->fifoCount > 0) {
-        int64_t buffered = (int64_t)a->fifoCount * 90000 / OUT_RATE;
-        int64_t drift = (pts - a->fifoPTS - buffered) & PTS_MASK;
-        if (drift > (PTS_MASK >> 1)) drift -= PTS_MASK + 1;
-        if (drift < 450 && drift > -450) return;   // within 5 ms: keep the running clock
-        // A lost frame or two: keep the buffered samples and follow the stream clock,
-        // so audio doesn't stay early for the rest of the channel.
-        if (drift < 9000 && drift > -9000) { a->fifoPTS = (pts - buffered) & PTS_MASK; return; }
-        a->fifoCount = 0;
+// Ends the helper. Returns 1 when it had already ended on its own without a decoder
+// fault, which means it can't run at all here.
+static int helperStop(AWRemux *r) {
+    Helper *h = &r->helper;
+    if (h->pid <= 0) return 0;
+    close(h->requests); close(h->replies);
+    kill(h->pid, SIGKILL);
+    int status = 0; pid_t ended;
+    while ((ended = waitpid(h->pid, &status, 0)) < 0 && errno == EINTR) {}
+    memset(h, 0, sizeof(*h));
+    return ended > 0 && WIFEXITED(status) && WEXITSTATUS(status) != AW_FAULT_EXIT;
+}
+
+// Starts this app's own program again as the decoding helper.
+static int helperStart(AWRemux *r) {
+    Helper *h = &r->helper;
+    if (h->pid > 0) return 1;
+    if (r->helperUnavailable) return 0;
+    char path[PATH_MAX]; uint32_t size = sizeof(path);
+    int down[2] = { -1, -1 }, up[2] = { -1, -1 };
+    if (_NSGetExecutablePath(path, &size) != 0 || pipe(down) != 0 || pipe(up) != 0) {
+        if (down[0] >= 0) { close(down[0]); close(down[1]); }
+        r->helperUnavailable = 1; return 0;
     }
-    a->fifoPTS = pts; a->hasPTS = 1;
+    posix_spawn_file_actions_t actions; posix_spawnattr_t attributes;
+    posix_spawn_file_actions_init(&actions); posix_spawnattr_init(&attributes);
+    posix_spawn_file_actions_adddup2(&actions, down[0], STDIN_FILENO);
+    posix_spawn_file_actions_adddup2(&actions, up[1], STDOUT_FILENO);
+    posix_spawn_file_actions_addinherit_np(&actions, STDERR_FILENO);
+    posix_spawnattr_setflags(&attributes, POSIX_SPAWN_CLOEXEC_DEFAULT);   // the helper gets these three files and no others
+    char *arguments[] = { path, "--ac4-decoder", NULL };
+    pid_t pid = 0;
+    int failed = posix_spawn(&pid, path, &actions, &attributes, arguments, *_NSGetEnviron());
+    posix_spawn_file_actions_destroy(&actions); posix_spawnattr_destroy(&attributes);
+    close(down[0]); close(up[1]);
+    if (failed) { close(down[1]); close(up[0]); r->helperUnavailable = 1; return 0; }
+    fcntl(down[1], F_SETNOSIGPIPE, 1);   // a helper that has gone is an error from write(), not a signal
+    fcntl(down[1], F_SETFL, O_NONBLOCK); fcntl(up[0], F_SETFL, O_NONBLOCK);
+    fcntl(down[1], F_SETFD, FD_CLOEXEC); fcntl(up[0], F_SETFD, FD_CLOEXEC);
+    h->pid = pid; h->requests = down[1]; h->replies = up[0]; h->ready = 0; h->started = milliseconds();
+    return 1;
+}
+
+// Writes or reads exactly `size` bytes before the deadline. Returns 0 when the helper has gone or is too slow.
+static int transfer(int fd, void *buffer, size_t size, int writing, int64_t deadline) {
+    uint8_t *p = buffer;
+    while (size > 0) {
+        ssize_t moved = writing ? write(fd, p, size) : read(fd, p, size);
+        if (moved > 0) { p += moved; size -= (size_t)moved; continue; }
+        if (moved == 0 && !writing) return 0;
+        if (moved < 0 && errno == EINTR) continue;
+        if (moved < 0 && errno != EAGAIN) return 0;
+        int64_t left = deadline - milliseconds();
+        if (left <= 0) return 0;
+        struct pollfd wait = { fd, (short)(writing ? POLLOUT : POLLIN), 0 };
+        int ready = poll(&wait, 1, (int)left);
+        if (ready == 0 || (ready < 0 && errno != EINTR)) return 0;
+    }
+    return 1;
+}
+
+// Replaces a helper that faulted, stalled or didn't start. The next one starts at once
+// after a single fault and after a growing pause when faults follow each other, so a
+// run of bad frames can't hold up the picture. A helper that can't run is given up on.
+static void helperLost(AWRemux *r, int neverStarted) {
+    int unusable = helperStop(r) || neverStarted;
+    if (unusable && ++r->unusable >= HELPER_ATTEMPTS) r->helperUnavailable = 1;
+    r->stats.restarts++;
+    int pause = r->faults == 0 ? 0 : r->faults >= 5 ? LONGEST_PAUSE_MS : 250 << r->faults;
+    r->faults++; r->restartAt = milliseconds() + pause;
+    if (!pause) helperStart(r);
+}
+
+// True once the helper has loaded the decoder and takes frames. Never waits: sound
+// that arrives while a helper is starting is skipped, and the picture carries on.
+static int helperReady(AWRemux *r) {
+    Helper *h = &r->helper;
+    if (h->pid <= 0) {
+        if (milliseconds() < r->restartAt || !helperStart(r)) return 0;
+    }
+    if (h->ready) return 1;
+    uint8_t hello = 0;
+    ssize_t got = read(h->replies, &hello, 1);
+    if (got == 1 && hello == AW_HELPER_READY) { h->ready = 1; r->unusable = 0; return 1; }
+    int starting = got < 0 && (errno == EAGAIN || errno == EINTR);
+    if (starting && milliseconds() - h->started < START_MS) return 0;
+    helperLost(r, starting);
+    return 0;
+}
+
+// Sends one AC-4 frame to the helper and writes out the AC-3 it returns.
+static void convert(AWRemux *r, Audio *a, const uint8_t *frame, size_t size, int hasPTS, int64_t pts) {
+    if (!helperReady(r)) {
+        if (r->helperUnavailable) { a->failed = 1; r->stats.errors++; }
+        return;
+    }
+    Helper *h = &r->helper;
+    AWDecodeRequest request = { pts, (uint32_t)(a - r->audio), hasPTS ? AW_HAS_PTS : 0, (uint32_t)size, 0 };
+    AWDecodeReply reply;
+    int64_t deadline = milliseconds() + REPLY_MS;
+    int answered = transfer(h->requests, &request, sizeof(request), 1, deadline)
+        && transfer(h->requests, (void *)(uintptr_t)frame, size, 1, deadline)
+        && transfer(h->replies, &reply, sizeof(reply), 0, deadline)
+        && reply.size <= AW_MAX_REPLY && grow(&r->reply, &r->replyCapacity, reply.size)
+        && transfer(h->replies, r->reply, reply.size, 0, deadline);
+    if (!answered) {
+        // The decoder faulted or stalled on this frame. The frame is dropped.
+        helperLost(r, 0);
+        decodeFailed(r, a);
+        return;
+    }
+    r->stats.decoded += reply.decoded; r->stats.errors += reply.errors;
+    if (reply.status == AW_UNSUPPORTED) { a->failed = 1; r->stats.errors++; return; }
+    if (reply.status == AW_DECODE_ERROR) decodeFailed(r, a);
+    if (reply.decoded) { a->successes += reply.decoded; a->consecutiveErrors = 0; r->faults = 0; }
+    for (size_t at = 0; at + sizeof(AWAudioRecord) <= reply.size; ) {
+        AWAudioRecord record; memcpy(&record, r->reply + at, sizeof(record));
+        at += sizeof(record);
+        if (record.size == 0 || record.size > reply.size - at || record.size > 60000) break;
+        writeAC3(r, a, r->reply + at, (int)record.size, record.pts & AW_PTS_MASK);
+        r->stats.encoded++;
+        at += record.size;
+    }
 }
 
 static void processPES(AWRemux *r, Audio *a) {
@@ -299,13 +267,10 @@ static void processPES(AWRemux *r, Audio *a) {
     if (a->failed || length < 9 || b[0] || b[1] || b[2] != 1) return;
     size_t start = 9 + (size_t)b[8];
     if (start > length) return;
-    if ((b[7] & 0x80) && length >= 14) {
-        int64_t pts = ((int64_t)(b[9] & 0x0E) << 29) | ((int64_t)b[10] << 22) | ((int64_t)(b[11] & 0xFE) << 14) |
+    int hasPTS = (b[7] & 0x80) && length >= 14;
+    int64_t pts = 0;
+    if (hasPTS) pts = ((int64_t)(b[9] & 0x0E) << 29) | ((int64_t)b[10] << 22) | ((int64_t)(b[11] & 0xFE) << 14) |
                       ((int64_t)b[12] << 7) | (b[13] >> 1);
-        anchor(a, pts);
-    }
-    if (!a->hasPTS) return;
-    memset(b + length, 0, DECODER_PADDING);   // the decoder may read a little past a frame
     const uint8_t *p = b + start; size_t left = length - start;
     while (left >= 4 && !a->failed) {
         // Only complete AC-4 sync frames reach the decoder.
@@ -318,10 +283,10 @@ static void processPES(AWRemux *r, Audio *a) {
         }
         size_t total = header + frameSize + (sync == 0xAC41 ? 2 : 0);
         if (frameSize == 0 || total > left) { decodeFailed(r, a); break; }
-        decodeFrame(r, a, p + header, frameSize);
+        convert(r, a, p + header, frameSize, hasPTS, pts);
+        hasPTS = 0;   // the clock belongs to the first frame; later ones follow on from it
         p += total; left -= total;
     }
-    encodeAvailable(r, a);
 }
 
 static Audio *findAudio(AWRemux *r, int pid) {
@@ -345,12 +310,14 @@ static void setUpStreams(AWRemux *r, const int *pids, int count) {
     for (int i = 0; i < count && !changed; i++) changed = !findAudio(r, pids[i]);
     if (!changed) return;
     for (int i = 0; i < r->audioCount; i++) closeAudio(&r->audio[i]);
+    if (r->audioCount) helperStop(r);   // a new set of streams starts with a helper that knows nothing of the old one
     r->audioCount = 0; r->announced = 0; r->heldPackets = 0;
     for (int i = 0; i < count; i++) {
         Audio *a = &r->audio[r->audioCount++];
-        if (!openAudio(a, pids[i])) { closeAudio(a); a->pid = pids[i]; a->failed = 1; r->stats.errors++; }
+        memset(a, 0, sizeof(*a)); a->pid = pids[i]; a->counter = -1;
     }
     r->stats.streams = (unsigned)count;
+    helperStart(r);
 }
 
 // True once every stream has either decoded a frame or been given up on.
@@ -443,7 +410,7 @@ static int rewritePMT(AWRemux *r, const uint8_t *s, size_t total, uint8_t *outpu
 // are decided. `held` is set when the section is the one already being kept.
 static void sendMap(AWRemux *r, const uint8_t *section, size_t size, int held) {
     uint8_t rewritten[MAP_CAPACITY]; size_t length = 0;
-    int result = ff.ok ? rewritePMT(r, section, size, rewritten, sizeof(rewritten), &length) : 0;
+    int result = aw_decoder_available(NULL, 0) ? rewritePMT(r, section, size, rewritten, sizeof(rewritten), &length) : 0;
     if (result < 0) {
         if (!held) { if (!r->heldLength) r->heldPackets = 0; memcpy(r->held, section, size); r->heldLength = size; }
         return;
@@ -519,12 +486,26 @@ static void handlePacket(AWRemux *r, const uint8_t *packet) {
     if ((control & 2) && packet[4] >= 7 && (packet[5] & 0x10)) emitClock(r, a, packet);
     // A stream left out of the program map is dropped.
     if (a->failed || !size) return;
+    // A packet the tuner marked as damaged, or a jump in the packet counter, means part
+    // of this audio packet is damaged or missing, as happens with a weak signal. What
+    // was collected is dropped and collection waits for the next audio packet to start,
+    // so the decoder isn't given a frame with a piece missing.
+    int counter = packet[3] & 0x0F, previous = a->counter;
+    int restarted = (control & 2) && packet[4] > 0 && (packet[5] & 0x80);   // the stream says its counter starts again
+    int damaged = packet[1] & 0x80;
+    int jumped = previous >= 0 && !restarted && counter != previous && counter != ((previous + 1) & 0x0F);
+    a->counter = counter;
+    if (damaged || jumped) {
+        if (a->pesLength) r->stats.dropped++;
+        a->pesLength = 0;
+        if (damaged) return;
+    }
     if (packet[1] & 0x40) {
         if (a->pesLength) processPES(r, a);
     } else if (!a->pesLength) return;
     // An audio packet that never ends is discarded instead of growing without limit.
     if (a->pesLength + size > MAX_PES) { a->pesLength = 0; decodeFailed(r, a); return; }
-    if (!grow(&a->pes, &a->pesCapacity, a->pesLength + size + DECODER_PADDING)) { a->pesLength = 0; return; }
+    if (!grow(&a->pes, &a->pesCapacity, a->pesLength + size)) { a->pesLength = 0; return; }
     memcpy(a->pes + a->pesLength, payload, size); a->pesLength += size;
     if (a->pesLength >= 6) {
         size_t declared = (size_t)(a->pes[4] << 8 | a->pes[5]);
@@ -535,14 +516,17 @@ static void handlePacket(AWRemux *r, const uint8_t *packet) {
 AWRemux *aw_remux_new(void) {
     aw_remux_available(NULL, 0);
     AWRemux *r = calloc(1, sizeof(AWRemux));
-    if (r) r->pmtPID = -1;
+    if (!r) return NULL;
+    r->pmtPID = -1;
+    helperStart(r);   // ready by the time the first sound arrives
     return r;
 }
 
 void aw_remux_free(AWRemux *r) {
     if (!r) return;
     for (int i = 0; i < r->audioCount; i++) closeAudio(&r->audio[i]);
-    free(r->pmtPackets); free(r->out); free(r);
+    helperStop(r);
+    free(r->pmtPackets); free(r->out); free(r->reply); free(r);
 }
 
 void aw_remux_feed(AWRemux *r, const uint8_t *data, size_t size) {

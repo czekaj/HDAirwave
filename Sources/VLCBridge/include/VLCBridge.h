@@ -13,6 +13,9 @@ void aw_set_view(AWPlayer *, void *view);
 int aw_play(AWPlayer *, const char *url, int cachingMilliseconds, int convertAudio);
 // Returns 1 when AC-4 conversion is possible, otherwise 0 with a reason for the person.
 int aw_audio_conversion_available(char *reason, unsigned reasonSize);
+// Runs the AC-4 decoding helper. The app starts a second copy of itself with
+// --ac4-decoder for this, and calls it before anything else. Returns the exit status.
+int aw_audio_helper_main(void);
 void aw_stop(AWPlayer *);
 void aw_pause(AWPlayer *, int paused);
 void aw_volume(AWPlayer *, int volume, int muted);

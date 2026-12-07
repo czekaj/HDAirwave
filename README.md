@@ -204,9 +204,13 @@ and the conversion uses a small fraction of one CPU core.
   then offers only the tracks that do decode, usually a stereo track. Stations
   sometimes label that track with another language.
 - When there is no sound, the video shows a short note saying why.
-- The decoder runs inside HDAirwave and reads audio that arrives from your tuner
-  over your local network. HDAirwave passes it only complete AC-4 frames, but it
-  cannot guard against faults inside the decoder itself.
+- The decoder runs in a helper process, a second copy of HDAirwave that starts
+  when you watch a NextGen TV channel and stops with it. A weak signal can damage
+  the audio, and the decoder can fault on damaged audio. If it does, only the
+  helper ends: HDAirwave starts another, the picture keeps playing, and sound
+  returns within a moment.
+- HDAirwave passes the decoder only complete AC-4 frames, and drops audio the
+  tuner marks as damaged or that arrives with a piece missing.
 
 ## Development
 
@@ -247,6 +251,16 @@ Options:
 For a manual check against a real tuner, `--stream-duration 20` asks the tuner to
 end each stream after 20 seconds.
 
+### Sound decoder check
+
+```sh
+python3 scripts/check-audio-helper.py
+```
+
+This builds the NextGen TV sound converter with a stand-in decoder that faults,
+stalls and fails on demand, and checks that the converter carries on and sound
+returns. It needs only a C compiler: no tuner, no HDHomeRun app and no VLC.
+
 ### Screenshots
 
 The screenshots in this README show sample channels and listings. The pictures on
@@ -271,8 +285,9 @@ service. The script then writes the README images to `docs/screenshots`.
 
 - `Sources/HDAirwaveCore`: tuner and guide clients, channel, guide and signal
   models. No UI, fully unit-tested.
-- `Sources/VLCBridge`: a small C bridge that loads LibVLC 3 at runtime, and the
-  AC-4 to AC-3 transport stream converter (`AC4Remux.c`).
+- `Sources/VLCBridge`: a small C bridge that loads LibVLC 3 at runtime, the AC-4
+  to AC-3 transport stream converter (`AC4Remux.c`), and the decoding helper it
+  starts (`AC4Decoder.c`).
 - `Sources/HDAirwave`: SwiftUI views, app state, windows and playback control.
 - `scripts/build-app.py`: compiles, packages, draws the icon and signs the app.
 
