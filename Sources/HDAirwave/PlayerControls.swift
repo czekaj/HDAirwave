@@ -1,80 +1,94 @@
 import SwiftUI
+import HDAirwaveCore
 
+/// The controls that lie over the picture while the pointer is in use, the same in
+/// the window and in full screen. Full screen adds the program's name.
 struct PlayerControls: View {
     @ObservedObject var model: AppModel
+    let channel: Channel
+    let now: Date
+
     var body: some View {
-        VStack(spacing: 0) {
-            Rectangle().fill(Theme.accent.opacity(model.player.state == .playing ? 0.65 : 0.15)).frame(height: 2)
-            HStack(spacing: 16) {
-                Button {
-                    model.togglePlayback()
-                } label: {
-                    Image(systemName: model.player.state == .playing ? "pause.fill" : "play.fill")
-                        .font(.system(size: 15)).foregroundStyle(Theme.accent).frame(width: 32, height: 35)
-                }.buttonStyle(.plain).disabled(model.player.state.isBusy)
-                    .accessibilityLabel(model.player.state == .playing ? "Pause" : "Play").help("Play / pause (Space)")
-                if let channel = model.selectedChannel {
-                    // The header above the video names the channel; it is hidden in full screen.
-                    if model.isFullScreen {
-                        let program = model.guide.nowAndNext(channel, at: Date()).now
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(program?.title ?? channel.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                            Text(program == nil ? "Channel \(channel.number)" : "\(channel.name)  ·  \(channel.number)")
-                                .font(.system(size: 10)).foregroundStyle(Theme.muted).lineLimit(1)
-                        }
-                    }
-                    if !model.player.resolution.isEmpty {
-                        Text(model.player.resolution).font(.system(size: 9)).foregroundStyle(Theme.muted)
-                    }
-                    Button { model.toggleFavorite(channel) } label: {
-                        Image(systemName: model.library.isFavorite(channel) ? "star.fill" : "star")
-                            .font(.system(size: 12)).foregroundStyle(model.library.isFavorite(channel) ? Theme.accent : Theme.muted)
-                    }.buttonStyle(.plain).accessibilityLabel(model.library.isFavorite(channel) ? "Remove from favorites" : "Add to favorites")
-                }
-                Spacer(minLength: 5)
-                if model.player.state == .paused {
-                    StatusPill(text: "PAUSED", color: Theme.muted)
-                } else if model.player.state == .playing {
-                    StatusPill(text: model.isDemo ? "SAMPLE" : "LIVE")
-                }
-                if let channel = model.selectedChannel { SignalButton(monitor: model.signal, channel: channel, showing: $model.showingSignal) }
-                volumeControls
-                trackMenu
-                CaptionMenu(player: model.player)
-                IconButton(symbol: "pip", help: "Open Mini Player (⌘⇧P)", active: model.miniPlayerVisible) {
-                    if model.miniPlayerVisible { model.miniPlayer.restore() } else { model.miniPlayer.show() }
-                }
-                IconButton(symbol: "stop.fill", help: "Stop (⌘.)") { model.stop() }
-                if model.isFullScreen {
-                    IconButton(symbol: "arrow.down.right.and.arrow.up.left", help: "Exit full screen (F)") { model.toggleFullScreen() }
-                }
-            }.padding(.horizontal, 17).padding(.vertical, 15)
-        }.background(Color(hex: 0x191D20).opacity(model.isFullScreen ? 0.9 : 1))   // over the video in full screen
-    }
-
-    private var volumeControls: some View {
-        HStack(spacing: 4) {
-            IconButton(symbol: model.player.muted || model.player.volume == 0 ? "speaker.slash" : "speaker.wave.2",
-                       help: model.player.muted ? "Unmute (M)" : "Mute (M)", active: model.player.muted) { model.player.muted.toggle() }
-            Slider(value: Binding(get: { model.player.volume }, set: { model.player.volume = $0 }), in: 0...100)
-                .controlSize(.mini).tint(Theme.accent).frame(width: 65)
-                .accessibilityLabel("Volume")
+        HStack(spacing: 6) {
+            // A stopped or failed channel has its own button in the middle of the picture.
+            if model.player.state.isActive { PlayButton(model: model) }
+            VolumeControl(player: model.player)
+            if model.isFullScreen { ProgramName(model: model, channel: channel, now: now).padding(.leading, 12) }
+            Spacer(minLength: 12)
+            SignalButton(monitor: model.signal, channel: channel, resolution: model.player.resolution, showing: $model.showingSignal)
+            CaptionMenu(player: model.player)
+            IconButton(symbol: "pip.enter", help: "Open Mini Player (⌘⇧P)") { model.miniPlayer.show() }
+            IconButton(symbol: model.isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                       help: model.isFullScreen ? "Exit full screen (F)" : "Full screen (F)") { model.toggleFullScreen() }
         }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .glassPanel(Capsule(style: .circular))
+        .frame(maxWidth: model.isFullScreen ? 900 : 480)
+        .padding(model.isFullScreen ? 32 : 16)
+        .frame(maxWidth: .infinity)
+        .background(LinearGradient(colors: [.clear, .black.opacity(0.5)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false))
     }
+}
 
-    private var trackMenu: some View {
-        Menu {
-            Section("Audio") {
-                ForEach(model.player.audioTracks) { track in
-                    Button { model.player.selectTrack(track.id, subtitles: false) } label: {
-                        if track.id == model.player.selectedAudio { Label(track.name, systemImage: "checkmark") }
-                        else { Text(track.name) }
-                    }
-                }
-                if model.player.audioTracks.isEmpty { Text("No audio tracks available") }
-            }
-        } label: { Image(systemName: "headphones").font(.system(size: 15)).foregroundStyle(Theme.muted) }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 25)
-            .accessibilityLabel("Audio tracks").help("Audio tracks")
+/// Below On Now and the guide: the picture goes on here, small. Selecting it
+/// returns to it.
+struct NowPlayingBar: View {
+    @ObservedObject var model: AppModel
+    let channel: Channel
+    let now: Date
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        HStack(spacing: 14) {
+            Button { model.screen = .watch } label: {
+                HStack(spacing: 14) {
+                    VideoView(surface: model.player.videoView, active: !model.miniPlayerVisible)
+                        .frame(width: 114, height: 64).background(Color.black)
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    ProgramName(model: model, channel: channel, now: now)
+                    Spacer(minLength: 0)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).help("Go to the picture (⌘3)").accessibilityLabel("Go to the picture")
+            PlayButton(model: model)
+            VolumeControl(player: model.player)
+        }
+        .padding(.leading, 9).padding(.trailing, 14).padding(.vertical, 9)
+        .glassPanel(shape)
+        .frame(maxWidth: 680).padding(.horizontal, 24).padding(.vertical, 14)
+    }
+}
+
+private struct ProgramName: View {
+    @ObservedObject var model: AppModel
+    let channel: Channel
+    let now: Date
+    var body: some View {
+        let program = model.guide.nowAndNext(channel, at: now).now
+        VStack(alignment: .leading, spacing: 3) {
+            Text(program?.title ?? channel.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+            HStack(spacing: 10) {
+                Text(program == nil ? "Channel \(channel.number)" : "\(channel.number) \(channel.name)").lineLimit(1)
+                if let program { Text(program.timeLeft(at: now)).fixedSize() }
+            }.font(.system(size: 12)).foregroundStyle(Theme.secondary)
+        }.accessibilityElement(children: .combine)
+    }
+}
+
+private struct PlayButton: View {
+    @ObservedObject var model: AppModel
+    var body: some View {
+        let playing = model.player.state == .playing
+        IconButton(symbol: playing ? "pause.fill" : "play.fill", help: playing ? "Pause (Space)" : "Play (Space)") { model.togglePlayback() }
+            .disabled(model.player.state.isBusy)
+    }
+}
+
+private struct VolumeControl: View {
+    @ObservedObject var player: PlaybackController
+    var body: some View {
+        HStack(spacing: 4) {
+            IconButton(symbol: player.muted || player.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                       help: player.muted ? "Unmute (M)" : "Mute (M)", active: player.muted) { player.muted.toggle() }
+            Slider(value: $player.volume, in: 0...100).controlSize(.mini).frame(width: 84).accessibilityLabel("Volume")
+        }
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import IOKit.pwr_mgt
 
 // An explicitly requested, entirely offline integration check. No tuner endpoints
 // are used: AppModel supplies only the --sample file URL in this launch mode.
@@ -22,7 +23,7 @@ final class PlaybackCheck {
     private func advance() {
         ticks += 1
         let args = ProcessInfo.processInfo.arguments
-        if ticks > (args.contains("--require-mini-controls") ? 600 : args.contains("--require-drag") ? 240 : 70) { finish(error: "Offline playback check timed out at stage \(stage)"); return }
+        if ticks > (args.contains("--require-mini-controls") ? 600 : args.contains("--require-drag") ? 240 : args.contains("--full-screen") ? 110 : 70) { finish(error: "Offline playback check timed out at stage \(stage)"); return }
         let player = model.player
         if let error = player.engineError { finish(error: error); return }
         switch stage {
@@ -72,8 +73,7 @@ final class PlaybackCheck {
         case 6:
             guard player.state == .playing, player.elapsed > 500 else { return }
             report["channelSwitch"] = model.selectedChannel?.number
-            player.muted = true; player.volume = 30
-            stage = 7
+            model.show(.guide); stage = 19
         case 7:
             guard player.engineVolume == 30, player.engineMuted else { return }
             report["muteAndVolume"] = true
@@ -81,6 +81,10 @@ final class PlaybackCheck {
         case 8:
             guard !player.engineMuted else { return }
             report["unmuted"] = true
+            if args.contains("--full-screen"), report["displayAwakeInFullScreen"] == nil {
+                guard !holdsDisplayAwake else { finish(error: "The display is held awake outside full screen"); return }
+                model.toggleFullScreen(); stage = 15; return
+            }
             if args.contains("--embedded-cc") {
                 guard let track = player.subtitleTracks.first(where: { $0.id >= 0 }) else { return }
                 report["broadcastCaptionTrack"] = track.name
@@ -126,10 +130,58 @@ final class PlaybackCheck {
         case 14:
             guard model.miniPlayer.window == nil, player.state == .stopped, model.mainWindow?.isVisible == true else { return }
             report["miniCloseButton"] = true; stage = 9
+        case 15:
+            guard model.isFullScreen, player.state == .playing, holdsDisplayAwake else { return }
+            report["displayAwakeInFullScreen"] = true
+            player.togglePause(); stage = 16
+        case 16:
+            guard player.state == .paused, !holdsDisplayAwake else { return }
+            report["displaySleepsWhenPaused"] = true
+            player.togglePause(); stage = 17
+        case 17:
+            guard player.state == .playing, holdsDisplayAwake else { return }
+            model.toggleFullScreen(); stage = 18
+        case 18:
+            guard !model.isFullScreen, !holdsDisplayAwake else { return }
+            report["displaySleepsOutsideFullScreen"] = true; stage = 8
+        case 19:
+            guard drawsPicture else { return }
+            report["pictureUnderGuide"] = true
+            model.show(.watch); stage = 20
+        case 20:
+            guard drawsPicture else { return }
+            report["pictureAfterGuide"] = true
+            player.muted = true; player.volume = 30
+            stage = 7
         case 9:
             guard player.state == .stopped else { return }
             report["stopped"] = true; finish(error: nil)
         default: break
+        }
+    }
+    /// Whether the main window shows a picture where the video belongs, not black. The sample must not be black.
+    private var drawsPicture: Bool {
+        let video = model.player.videoView
+        guard let window = model.mainWindow, video.window === window, video.bounds.width > 0,
+              let capture = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(window.windowNumber), [.nominalResolution, .boundsIgnoreFraming]) else { return false }
+        // Inset past the rounded corners, and above the controls that float over the picture.
+        var area = video.convert(video.bounds, to: nil)
+        area.origin.y = window.frame.height - area.maxY
+        area = area.insetBy(dx: area.width * 0.1, dy: 0).divided(atDistance: area.height * 0.6, from: .minYEdge).slice
+        let scale = CGFloat(capture.width) / window.frame.width
+        guard let part = capture.cropping(to: area.applying(CGAffineTransform(scaleX: scale, y: scale))),
+              let context = CGContext(data: nil, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 16, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0) else { return false }
+        context.draw(part, in: CGRect(x: 0, y: 0, width: 16, height: 16))
+        guard let pixels = context.data?.assumingMemoryBound(to: UInt8.self) else { return false }
+        return (0..<256).filter { pixels[$0] > 24 }.count > 64
+    }
+    /// Asks macOS whether this process is keeping the display, and so the screen saver and lock, from starting.
+    private var holdsDisplayAwake: Bool {
+        var result: Unmanaged<CFDictionary>?
+        guard IOPMCopyAssertionsByProcess(&result) == kIOReturnSuccess,
+              let all = result?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else { return false }
+        return (all[NSNumber(value: getpid())] ?? []).contains {
+            [kIOPMAssertPreventUserIdleDisplaySleep, kIOPMAssertionTypeNoDisplaySleep].contains($0[kIOPMAssertionTypeKey] as? String ?? "")
         }
     }
     private func finish(error: String?) {

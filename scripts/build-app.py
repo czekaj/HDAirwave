@@ -49,7 +49,13 @@ if app.exists():
 contents = app / "Contents"
 for directory in ["MacOS", "Resources", "Frameworks"]:
     (contents / directory).mkdir(parents=True, exist_ok=True)
-shutil.copy2(binary_dir / APP_NAME, contents / "MacOS" / APP_NAME)
+executable = contents / "MacOS" / APP_NAME
+shutil.copy2(binary_dir / APP_NAME, executable)
+# SwiftPM records the oldest supported macOS as the SDK, which makes newer systems
+# draw the app's toolbar, sidebar and controls in their old style. Record the real one.
+sdk = subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-version"], text=True).strip()
+subprocess.run(["vtool", "-set-build-version", "macos", "14.0", sdk, "-replace", "-output", str(executable), str(executable)],
+               check=True, stderr=subprocess.DEVNULL)
 info = {
     "CFBundleName": APP_NAME, "CFBundleDisplayName": APP_NAME, "CFBundleExecutable": APP_NAME,
     "CFBundleIdentifier": BUNDLE_ID, "CFBundleVersion": BUILD, "CFBundleShortVersionString": VERSION,

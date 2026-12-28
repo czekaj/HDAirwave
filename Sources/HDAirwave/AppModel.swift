@@ -4,9 +4,18 @@ import Combine
 
 enum ChannelFilter: String, CaseIterable {
     case all = "All channels", favorites = "Favorites", recent = "Recently watched"
+    /// The name on the filter control, where space is short.
+    var shortName: String {
+        switch self { case .all: "All"; case .favorites: "Favorites"; case .recent: "Recent" }
+    }
     var symbol: String {
         switch self { case .all: "tv"; case .favorites: "star"; case .recent: "clock" }
     }
+}
+
+/// The three screens: every channel's picture, the timeline, and the player.
+enum Screen: String, CaseIterable {
+    case onNow = "On Now", guide = "Guide", watch = "Watch"
 }
 
 @MainActor
@@ -20,7 +29,7 @@ final class AppModel: ObservableObject {
     var openMainWindow: (() -> Void)?
     var terminating = false
     @Published var miniPlayerVisible = false
-    @Published var showingGuide = false
+    @Published var screen = Screen.onNow { didSet { if screen != oldValue { screenChanged() } } }
     @Published var address: String
     @Published private(set) var channels: [Channel] = []
     @Published private(set) var device: TunerDevice?
@@ -36,10 +45,12 @@ final class AppModel: ObservableObject {
     @Published var sidebarVisible = true
     @Published var alwaysOnTop = false { didSet { mainWindow?.level = alwaysOnTop ? .floating : .normal } }
     @Published var isFullScreen = false { didSet { if isFullScreen != oldValue { fullScreenChanged() } } }
-    /// In full screen the controls sit over the video. They hide while a channel
-    /// plays and come back when the pointer moves or a shortcut key is pressed.
-    @Published var controlsVisible = true
+    /// The controls sit over the picture. They hide while a channel plays and come
+    /// back when the pointer moves over it or a shortcut key is pressed.
+    @Published private(set) var controlsVisible = true
     var pointerOverControls = false
+    private var displayAwake: NSObjectProtocol?
+    private var playbackObservation: AnyCancellable?
     private var lastActivity = Date()
     private var controlsTimer: Timer?
     @Published var searchFocusRequest = UUID()
@@ -72,6 +83,7 @@ final class AppModel: ObservableObject {
         player.cachingMilliseconds = buffering
         playerObservation = player.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         guideObservation = guide.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        playbackObservation = player.$state.removeDuplicates().sink { [weak self] state in self?.playbackChanged(to: state) }
         player.onStarted = { [weak self] in
             guard let self, let channel = self.selectedChannel else { return }
             self.library.didPlay(channel); self.persistLibrary()
@@ -89,7 +101,8 @@ final class AppModel: ObservableObject {
             channels = zip(entries, signals).map { Channel(number: $0.0, name: $0.1, streamURL: file(for: $0.0), isHD: true, audioCodec: audio, signal: Signal(strength: $1.0, quality: $1.1)) }
             library.toggleFavorite(channels[0]); library.toggleFavorite(channels[4])
             device = TunerDevice(name: "Preview", model: "Local sample")
-            guide.loadPreview(channels: channels)
+            // The folder can also hold a picture per channel ("4.1.jpg") for the program that's on.
+            guide.loadPreview(channels: channels, pictures: sample)
         }
         signal.start { [weak self] in
             guard let self, let channel = self.selectedChannel, self.player.state == .playing || self.player.state == .paused,
@@ -165,7 +178,7 @@ final class AppModel: ObservableObject {
             url = components.url ?? url
         }
         player.play(url, convertAudio: channel.needsAudioConversion)
-        showingGuide = false
+        screen = .watch
     }
 
     func toggleFavorite(_ channel: Channel) { library.toggleFavorite(channel); persistLibrary() }
@@ -177,33 +190,71 @@ final class AppModel: ObservableObject {
         watch(playable[(current + offset + playable.count) % playable.count])
     }
 
-    /// Shows the full screen controls and restarts the wait before they hide.
+    /// Shows the controls over the picture and restarts the wait before they hide.
     func showControls() {
-        guard isFullScreen else { return }
         lastActivity = Date()
         if !controlsVisible { controlsVisible = true }
-    }
-
-    private func fullScreenChanged() {
-        controlsTimer?.invalidate(); controlsTimer = nil
-        controlsVisible = true; pointerOverControls = false
-        guard isFullScreen else { return }
-        lastActivity = Date()
+        guard controlsTimer == nil else { return }
         controlsTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.hideControlsWhenIdle() }
         }
     }
 
+    /// In the window, moving off the picture hides the controls without the wait.
+    func pointerLeftPicture() {
+        pointerOverControls = false
+        if !isFullScreen, controlsCanHide { hideControls() }
+    }
+
+    // Controls stay while the pointer rests on them, while a panel is open,
+    // while nothing is playing, and for VoiceOver, which reads them in place.
+    private var controlsCanHide: Bool {
+        player.state == .playing && !pointerOverControls && !showingSignal && !showingSettings
+            && !NSWorkspace.shared.isVoiceOverEnabled
+    }
+
     private func hideControlsWhenIdle() {
-        // Controls stay while the pointer rests on them, while a panel is open,
-        // while nothing is playing, and for VoiceOver, which reads them in place.
-        guard isFullScreen, controlsVisible, player.state == .playing, !pointerOverControls,
-              !showingSignal, !showingSettings, !NSWorkspace.shared.isVoiceOverEnabled,
-              Date().timeIntervalSince(lastActivity) >= Self.controlsDelay else { return }
-        controlsVisible = false
-        if let window = mainWindow, window.isKeyWindow, window.frame.contains(NSEvent.mouseLocation) {
+        guard controlsVisible, controlsCanHide, Date().timeIntervalSince(lastActivity) >= Self.controlsDelay else { return }
+        hideControls()
+        if isFullScreen, let window = mainWindow, window.isKeyWindow, window.frame.contains(NSEvent.mouseLocation) {
             NSCursor.setHiddenUntilMouseMoves(true)
         }
+    }
+
+    func hideControls() {
+        controlsTimer?.invalidate(); controlsTimer = nil
+        controlsVisible = false
+    }
+
+    private func playbackChanged(to state: PlaybackState) {
+        keepDisplayAwake(state: state)
+        showControls()
+    }
+
+    /// While a channel plays in full screen the display stays on, so the screen saver
+    /// and screen lock don't start. macOS resumes its usual idle countdown afterwards.
+    private func keepDisplayAwake(state: PlaybackState) {
+        let watching = isFullScreen && (state == .playing || state == .opening)
+        if watching, displayAwake == nil {
+            displayAwake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled],
+                                                                 reason: "Playing live TV in full screen")
+        } else if !watching, let activity = displayAwake {
+            ProcessInfo.processInfo.endActivity(activity); displayAwake = nil
+        }
+    }
+
+    private func fullScreenChanged() {
+        keepDisplayAwake(state: player.state)
+        pointerOverControls = false
+        showControls()
+    }
+
+    private func screenChanged() {
+        pointerOverControls = false; showingSignal = false
+        showControls()
+        // Changing screens can hand the keyboard to a search field, which would
+        // swallow Space and the arrow keys.
+        DispatchQueue.main.async { [weak self] in self?.mainWindow?.makeFirstResponder(nil) }
     }
     static let controlsDelay: TimeInterval = 3
 
@@ -213,8 +264,21 @@ final class AppModel: ObservableObject {
     }
 
     func toggleGuide() {
-        if miniPlayerVisible { miniPlayer.restore(); showingGuide = true }
-        else { showingGuide.toggle() }
+        if miniPlayerVisible { miniPlayer.restore(); screen = .guide }
+        else if screen == .guide { screen = selectedChannel == nil ? .onNow : .watch }
+        else { screen = .guide }
+    }
+
+    func show(_ screen: Screen) {
+        if miniPlayerVisible { miniPlayer.restore() }
+        self.screen = screen
+    }
+
+    /// Puts the keyboard in the search field on the current screen.
+    func findChannel() {
+        if miniPlayerVisible { miniPlayer.restore() }
+        if screen == .watch { sidebarVisible = true }
+        DispatchQueue.main.async { [weak self] in self?.searchFocusRequest = UUID() }
     }
 
     func stop() { player.stop() }

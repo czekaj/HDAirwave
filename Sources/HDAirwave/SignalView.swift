@@ -5,7 +5,7 @@ import HDAirwaveCore
 extension Signal.Level {
     // Status colors, kept apart from the chart's series colors.
     var color: Color {
-        switch self { case .good: Theme.muted; case .fair: Color(hex: 0xFBB315); case .poor: Color(hex: 0xF18A59) }
+        switch self { case .good: .white; case .fair: Color(hex: 0xFBB315); case .poor: Color(hex: 0xF18A59) }
     }
     var summary: String {
         switch self {
@@ -30,14 +30,15 @@ struct SignalBars: View {
 struct SignalButton: View {
     @ObservedObject var monitor: SignalMonitor
     let channel: Channel
+    let resolution: String
     @Binding var showing: Bool
     var body: some View {
         if let signal = monitor.current {
-            Button { showing.toggle() } label: { SignalBars(signal: signal, size: 14).frame(width: 17, height: 17) }
+            Button { showing.toggle() } label: { SignalBars(signal: signal, size: 15).frame(width: 18, height: 18) }
                 .buttonStyle(QuietButtonStyle(active: showing))
                 .help("Signal: strength \(signal.strength)%, quality \(signal.quality)%")
                 .accessibilityLabel("Signal").accessibilityValue("Strength \(signal.strength) percent, quality \(signal.quality) percent")
-                .popover(isPresented: $showing, arrowEdge: .top) { SignalPanel(monitor: monitor, channel: channel) }
+                .popover(isPresented: $showing, arrowEdge: .top) { SignalPanel(monitor: monitor, channel: channel, resolution: resolution) }
         }
     }
 }
@@ -58,6 +59,7 @@ private struct SignalMeasure: Identifiable {
 struct SignalPanel: View {
     @ObservedObject var monitor: SignalMonitor
     let channel: Channel
+    let resolution: String
     @State private var hovered: SignalSample?
 
     var body: some View {
@@ -67,14 +69,14 @@ struct SignalPanel: View {
                 Text("Signal").font(.system(size: 15, weight: .semibold))
                 Spacer()
                 Text(hovered.map { $0.date.formatted(date: .omitted, time: .standard) } ?? "\(channel.number) \(channel.name)")
-                    .font(.system(size: 10)).foregroundStyle(Theme.muted).lineLimit(1)
+                    .font(.system(size: 11)).foregroundStyle(Theme.secondary).lineLimit(1)
             }
             // These rows are also the chart's legend.
             VStack(spacing: 7) {
                 ForEach(SignalMeasure.all) { measure in
                     HStack(spacing: 8) {
                         RoundedRectangle(cornerRadius: 1).fill(measure.color).frame(width: 12, height: 2)
-                        Text(measure.name).font(.system(size: 11))
+                        Text(measure.name).font(.system(size: 13))
                         Spacer()
                         Text(shown.flatMap { measure.value($0.signal) }.map { "\($0)%" } ?? "–")
                             .font(.system(size: 11, weight: .semibold).monospacedDigit())
@@ -82,9 +84,16 @@ struct SignalPanel: View {
                 }
             }
             chart.frame(height: 120)
+            if !resolution.isEmpty {
+                HStack {
+                    Text("Picture size")
+                    Spacer()
+                    Text(resolution).fontWeight(.semibold).monospacedDigit()
+                }.font(.system(size: 11))
+            }
             if let signal = monitor.current {
                 Text(signal.level.summary + " Signal quality predicts a clean picture best; symbol quality below 100% means data is being lost.")
-                    .font(.system(size: 10)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 11)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }.padding(18).frame(width: 330).background(Theme.panel).foregroundStyle(.white).preferredColorScheme(.dark)
     }
@@ -92,7 +101,7 @@ struct SignalPanel: View {
     @ViewBuilder private var chart: some View {
         let history = monitor.history
         if history.count < 2 {
-            Text("Collecting signal readings…").font(.system(size: 10)).foregroundStyle(Theme.muted)
+            Text("Collecting signal readings…").font(.system(size: 11)).foregroundStyle(Theme.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             // A short history keeps a two-minute window, so the first readings don't stretch across the chart.
@@ -114,13 +123,13 @@ struct SignalPanel: View {
             .chartYAxis {
                 AxisMarks(position: .leading, values: [0, 50, 100]) { value in
                     AxisGridLine().foregroundStyle(Color.white.opacity(0.09))
-                    AxisValueLabel { if let percent = value.as(Int.self) { Text("\(percent)%").font(.system(size: 9)).foregroundStyle(Theme.muted) } }
+                    AxisValueLabel { if let percent = value.as(Int.self) { Text("\(percent)%").font(.system(size: 11)).foregroundStyle(Theme.secondary) } }
                 }
             }
             .chartXAxis {
                 // Whole minutes, spaced so each label is a different time.
                 AxisMarks(preset: .aligned, values: .stride(by: .minute, count: max(1, Int(end.timeIntervalSince(start) / 180)))) { _ in
-                    AxisValueLabel(format: .dateTime.hour().minute()).font(.system(size: 9)).foregroundStyle(Theme.muted)
+                    AxisValueLabel(format: .dateTime.hour().minute()).font(.system(size: 11)).foregroundStyle(Theme.secondary)
                 }
             }
             .chartLegend(.hidden)

@@ -52,7 +52,7 @@ final class MiniPlayerWindowController: NSObject, NSWindowDelegate {
 
     func restore() {
         guard let model else { return }
-        model.showingGuide = false; model.miniPlayerVisible = false
+        model.screen = .watch; model.miniPlayerVisible = false
         window?.orderOut(nil)
         if model.mainWindow == nil { model.openMainWindow?() }
         model.mainWindow?.deminiaturize(nil); model.mainWindow?.makeKeyAndOrderFront(nil)
@@ -131,13 +131,13 @@ struct MiniPlayerView: View {
             ZStack {
                 Color.black
                 VideoView(surface: model.player.videoView, active: model.miniPlayerVisible)
-                if model.player.state.isBusy { ProgressView().tint(Theme.accent).controlSize(.small) }
+                if model.player.state.isBusy { ProgressView().controlSize(.small) }
                 MiniPlayerDragRegion(onHover: { hovered = $0 }) { model.miniPlayer.restore() }
                 if case .failed = model.player.state {
-                    VStack(spacing: 10) {
-                        Image(systemName: "antenna.radiowaves.left.and.right.slash")
-                        Button("Reconnect") { model.player.retry() }.buttonStyle(.plain)
-                    }.font(.system(size: 12)).foregroundStyle(Theme.accent)
+                    VStack(spacing: 12) {
+                        Text("Can't play this channel").font(.system(size: 13, weight: .semibold))
+                        Button("Try again") { model.player.retry() }
+                    }
                         .frame(maxWidth: .infinity, maxHeight: .infinity).background(.black.opacity(0.85))
                 }
                 if hovered {
@@ -145,20 +145,19 @@ struct MiniPlayerView: View {
                         HStack {
                             miniButton("xmark", label: "Close and stop playback") { model.miniPlayer.close() }
                             Spacer()
-                            miniButton("arrow.up.left.and.arrow.down.right", label: "Return to main window") { model.miniPlayer.restore() }
+                            miniButton("pip.exit", label: "Return to main window") { model.miniPlayer.restore() }
                         }
                         Spacer()
                         HStack(spacing: 20) {
                             miniButton("backward.end.fill", label: "Previous channel") { model.changeChannel(-1) }
                             miniButton(model.player.state == .playing ? "pause.fill" : "play.fill", label: "Play or pause") { model.togglePlayback() }
                             miniButton("forward.end.fill", label: "Next channel") { model.changeChannel(1) }
-                            miniButton(model.player.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", label: model.player.muted ? "Unmute (M)" : "Mute (M)", action: { model.player.muted.toggle() })
                         }.padding(.bottom, 10)
                     }.padding(12).background(LinearGradient(colors: [.black.opacity(0.6), .clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
             miniInfo
-        }.background(Theme.sidebar).foregroundStyle(.white).preferredColorScheme(.dark).ignoresSafeArea()
+        }.background(Color.black).foregroundStyle(.white).preferredColorScheme(.dark).ignoresSafeArea()
             .frame(minWidth: 320, minHeight: 224)
     }
     private var miniInfo: some View {
@@ -166,33 +165,35 @@ struct MiniPlayerView: View {
             if let channel = model.selectedChannel {
                 let program = model.guide.nowAndNext(channel, at: context.date)
                 VStack(spacing: 0) {
-                    if let current = program.now { ProgressView(value: current.progress(at: context.date)).tint(Theme.accent).scaleEffect(y: 0.5) }
+                    if let current = program.now { ProgressLine(value: current.progress(at: context.date)).padding(.horizontal, 12).padding(.top, 9) }
                     HStack(spacing: 9) {
                         HStack(spacing: 9) {
                             ChannelLogo(channel: channel, url: model.guide.logoURL(channel), size: 28)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(program.now?.title ?? channel.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-                                Text(program.next.map { "Next · \($0.title)" } ?? "Channel \(channel.number) · \(channel.name)")
-                                    .font(.system(size: 9)).foregroundStyle(Theme.muted).lineLimit(1)
+                                Text(program.now?.title ?? channel.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                                Text(program.now == nil ? "Channel \(channel.number)" : "\(channel.number) \(channel.name)")
+                                    .font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(1)
                             }
                             Spacer(minLength: 0)
-                            Text(program.now.map { "\($0.minutesRemaining(at: context.date)) min left" } ?? "LIVE")
-                                .font(.system(size: 9, design: .monospaced)).foregroundStyle(Theme.accent)
+                            if let current = program.now {
+                                Text(current.timeLeft(at: context.date))
+                                    .font(.system(size: 12).monospacedDigit()).foregroundStyle(Theme.secondary).fixedSize()
+                            }
                         }.frame(maxWidth: .infinity)
                             .overlay { MiniPlayerDragRegion { model.miniPlayer.restore() } }
                         CaptionMenu(player: model.player)
                         IconButton(symbol: model.player.muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
                                    help: model.player.muted ? "Unmute (M)" : "Mute (M)", active: model.player.muted) { model.player.muted.toggle() }
-                        IconButton(symbol: "arrow.up.left.and.arrow.down.right", help: "Return to main window") { model.miniPlayer.restore() }
-                    }.padding(.horizontal, 12).padding(.vertical, 11)
-                }.onChange(of: context.date) { _, date in model.guide.refreshIfNeeded(at: date) }
+                    }.padding(.horizontal, 12).padding(.vertical, 10).frame(maxHeight: .infinity)
+                }.frame(height: 72)
+                .background { ZStack { RoomLight(channel: channel, artwork: program.now?.artworkURL) } }
+                .onChange(of: context.date) { _, date in model.guide.refreshIfNeeded(at: date) }
             }
         }
     }
     private func miniButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 12, weight: .medium)).frame(width: 30, height: 30)
-                .background(.black.opacity(0.55), in: Circle())
+            Image(systemName: icon).font(.system(size: 14, weight: .semibold)).frame(width: 34, height: 34).glassPanel(Circle()).contentShape(Circle())
         }.buttonStyle(.plain).help(label).accessibilityLabel(label)
     }
 }

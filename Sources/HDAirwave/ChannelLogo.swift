@@ -3,18 +3,21 @@ import AppKit
 import HDAirwaveCore
 
 @MainActor
-private final class ArtworkCache {
+final class ArtworkCache {
     static let shared = ArtworkCache()
     private let images = NSCache<NSURL, NSImage>()
     private var requests: [URL: Task<NSImage?, Never>] = [:]
     private let session: URLSession
+    /// Only for sample listings. Real listings come from the network and may not name local files.
+    var allowsFiles = false
     init() {
-        images.totalCostLimit = 24 * 1024 * 1024
+        images.totalCostLimit = 96 * 1024 * 1024   // a full screen of program pictures
         let configuration = URLSessionConfiguration.default
         configuration.urlCache = URLCache(memoryCapacity: 8 * 1024 * 1024, diskCapacity: 64 * 1024 * 1024)
         session = URLSession(configuration: configuration)
     }
     func image(at url: URL) async -> NSImage? {
+        if allowsFiles, url.isFileURL { return NSImage(contentsOf: url) }
         guard ["https", "http"].contains(url.scheme ?? ""), url.user == nil, url.password == nil else { return nil }
         if let cached = images.object(forKey: url as NSURL) { return cached }
         if let existing = requests[url] { return await existing.value }
@@ -53,6 +56,22 @@ struct RemoteArtwork: View {
     }
 }
 
+/// A station's logo in a list. Under the pointer it offers to play the channel.
+struct PlayableLogo: View {
+    let channel: Channel
+    let url: URL?
+    let offersPlay: Bool
+    var size: CGFloat = 44
+    var body: some View {
+        ChannelLogo(channel: channel, url: url, size: size).overlay {
+            if channel.isProtected || offersPlay {
+                RoundedRectangle(cornerRadius: size * 0.24, style: .continuous).fill(.black.opacity(0.55))
+                    .overlay { Image(systemName: channel.isProtected ? "lock.fill" : "play.fill").font(.system(size: size * 0.36)).foregroundStyle(.white) }
+            }
+        }
+    }
+}
+
 struct ChannelLogo: View {
     let channel: Channel
     let url: URL?
@@ -61,14 +80,14 @@ struct ChannelLogo: View {
     @State private var lightBackground = false
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.2)
-                .fill(image == nil ? Theme.accent.opacity(0.055) : lightBackground ? Color.white.opacity(0.93) : Theme.panel)
+            RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+                .fill(image == nil ? Theme.station(channel) : lightBackground ? Color.white.opacity(0.93) : Theme.panel)
             if let image {
                 Image(nsImage: image).resizable().scaledToFit().padding(size * 0.09)
             } else {
                 // Without a logo, show the station's short name. The channel number is always shown beside it.
                 Text(channel.monogram).font(.system(size: size * (channel.monogram.count > 3 ? 0.25 : 0.3), weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.accent).lineLimit(1).minimumScaleFactor(0.7)
+                    .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
             }
         }.frame(width: size, height: size).accessibilityHidden(true)
             .task(id: url) {

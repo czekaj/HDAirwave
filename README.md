@@ -17,17 +17,28 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/player.png" width="900" alt="HDAirwave playing a channel, with the channel list on the left and favorites below the video">
+  <img src="docs/screenshots/player.png" width="900" alt="HDAirwave playing a channel, with the channel list on the left and the program's details below the picture">
 </p>
 
 ## What you get
 
-### Your channels, ready to watch
+### See what's on now
 
-Every channel your tuner receives, in channel-number order, with station logos and
-what's on right now. Find a channel by name or number, keep favorites one click
-away, and jump back to the last 20 channels you watched. Change channels with the
-arrow keys.
+<p align="center">
+  <img src="docs/screenshots/on-now.png" width="900" alt="On Now: a picture of the current program for every channel, with the time left">
+</p>
+
+**On Now** shows every channel your tuner receives as a picture of its current
+program, with how much of it is left. Show all channels, your favorites or the last
+20 you watched, or find a channel by name or number. Select a picture to watch.
+
+### The picture comes first
+
+While you watch, the window takes its color from the program and the controls stay
+out of the way. Move the pointer over the picture to bring them up. The channel list
+sits beside the picture, and the arrow keys change channels. The picture keeps
+playing in a small bar while you look through On Now or the guide. On macOS 26 and
+later, the channel list and controls use Liquid Glass.
 
 ### A program guide for the whole day
 
@@ -44,7 +55,7 @@ episode details and artwork. Select any program to read more or start watching.
   <img src="docs/screenshots/signal.png" width="900" alt="The signal panel showing signal strength, signal quality and symbol quality with a chart over time">
 </p>
 
-Every channel in the list shows how well your tuner receives it. While you watch,
+The channel list marks channels with marginal or weak reception. While you watch,
 the signal button shows live signal strength, signal quality and symbol quality, and
 charts them over the last half hour, which makes it easy to see whether moving the
 antenna helped.
@@ -69,7 +80,8 @@ play. HDAirwave converts it as you watch, so those channels have sound.
 
 - Closed captions (CEA-608/708) and subtitle tracks, with a choice of caption service.
 - Full screen that shows only the picture. Move the pointer to bring up the
-  controls; they hide again after a few seconds.
+  controls; they hide again after a few seconds. While a channel plays in full
+  screen, your Mac's screen saver and screen lock don't start.
 - Audio track selection, volume, mute, and keep-on-top.
 - Smooth playback of interlaced broadcasts.
 - Adjustable buffering, from 250 ms to 1.5 s.
@@ -99,7 +111,7 @@ python3 scripts/build-app.py
 open build/HDAirwave.app
 ```
 
-Click **Connect tuner**, then choose a channel. The tuner address starts as
+Click **Connect**, then choose a channel. The tuner address starts as
 `hdhomerun.local`, the name HDHomeRun tuners answer to on most home networks. If
 the tuner isn't found, enter its IP address, which the HDHomeRun app and your
 router both show. macOS asks once for permission to reach devices on your local
@@ -118,18 +130,22 @@ it locally (ad hoc). Pass `--vlc /path/to/VLC.app` for another location, or
 | M | Mute |
 | C | Closed captions |
 | F | Full screen |
+| ⌘1 / ⌘2 / ⌘3 | On Now / Guide / Watch |
+| ⌘G | Go to the guide and back |
 | ⌘⇧P | Mini Player / main window |
-| ⌘G | Program guide / player |
 | ⌘F | Find a channel |
 | ⌘0 | Show / hide the channel list |
 | ⌘R | Refresh channels |
 | ⌘. | Stop |
 | ⌘, | Settings |
 
-Double-click the video for full screen, and press **F** or **Esc** to leave it. In
-full screen the controls appear when you move the pointer or use a shortcut.
+Double-click the picture for full screen, and press **F** or **Esc** to leave it.
+The controls appear when you move the pointer over the picture or use a shortcut.
 Double-click the Mini Player to return to the main window. Closing the Mini Player
 stops playback.
+
+**Stop** is in the Playback menu, and frees the tuner for other devices. **Keep on
+Top** is in the View menu.
 
 ## What HDAirwave connects to
 
@@ -160,8 +176,9 @@ your tuner.
 
 ### Captions
 
-**CC** in the main window or the Mini Player turns broadcast captions on or off and
-picks a caption service; **C** toggles them. Captions come inside the channel's
+The captions and audio button on the picture or the Mini Player turns broadcast
+captions on or off and picks a caption service or an audio track; **C** toggles
+captions. Captions come inside the channel's
 video, so what is available depends on the broadcast. If you turn captions on
 before the channel sends any, they appear once it does. The choice carries across
 channels.
@@ -178,9 +195,9 @@ HDHomeRun tuners report three percentages:
 
 The bars in the channel list come from the channel list your tuner provides, as it
 last measured each channel; **⌘R** reloads them. They fill by signal quality, and
-turn amber when reception is marginal (quality under 70% or strength under 75%) or
-orange when it is weak (quality or strength under 50%). Channels the tuner has no
-measurement for show no bars.
+are amber when reception is marginal (quality under 70% or strength under 75%) or
+orange when it is weak (quality or strength under 50%). Channels with good reception,
+or that the tuner has no measurement for, show no bars.
 
 While a channel plays, HDAirwave reads live values from the tuner every two
 seconds. The signal button in the player controls opens the current readings and a
@@ -243,6 +260,8 @@ Options:
 
 - `--embedded-cc` also checks caption discovery and toggling. Generate a file with
   embedded captions first: `python3 scripts/make-cc-fixture.py build/fixtures/broadcast-cc.ts`.
+- `--full-screen` also goes into full screen and back, and checks that macOS keeps the
+  display on only while a channel plays there.
 - `--ac4` treats the sample as a NextGen TV recording and requires its AC-4 audio
   to reach the player converted. The report includes `convertedAudioStreams`.
 - `--require-drag` waits for you to drag the Mini Player, and
@@ -274,12 +293,13 @@ python3 scripts/make-screenshots.py
 
 The script turns each still into a short sample video, one per sample channel, and
 starts the app with `--screenshots`. The app opens each view in turn, saves
-`player.png`, `signal.png`, `guide.png`, `settings.png`, `mini-player.png` and two
-pictures of the full screen layout, and quits. It captures only its own windows and never contacts a tuner or the guide
+`on-now.png`, `player.png`, `signal.png`, `guide.png`, `settings.png`,
+`mini-player.png` and two pictures of the full screen layout, and quits. It captures only its own windows and never contacts a tuner or the guide
 service. The script then writes the README images to `docs/screenshots`.
 
 `--sample` also accepts a folder with one file per channel, named by channel number
-(`4.1.ts`, `9.1.ts`).
+(`4.1.ts`, `9.1.ts`). A picture with the same name (`4.1.jpg`) becomes the artwork of
+the program that's on.
 
 ### Source layout
 

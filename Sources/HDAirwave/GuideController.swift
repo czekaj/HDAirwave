@@ -72,22 +72,31 @@ final class GuideController: ObservableObject {
         guide?.channel(for: channel)?.logoURL ?? liveGuide?.channel(for: channel)?.logoURL ?? channel.logoURL
     }
 
-    func loadPreview(channels: [Channel]) {
+    /// Sample listings. The second program of each channel is the one that's on.
+    func loadPreview(channels: [Channel], pictures: URL) {
         guard isPreview else { return }
+        ArtworkCache.shared.allowsFiles = true
         let base = GuideWindow(containing: Date()).start.addingTimeInterval(-1800)
-        let titles = [
-            ["Bay Area Today", "The Morning Report", "Local Stories", "The Daily Brief", "News at Noon", "Around the Bay", "Afternoon Update", "Evening News"],
-            ["City Life", "In the Kitchen", "Coast to Coast", "The Interview", "Bay Area Living", "On the Record", "Today's Headlines", "The Big Picture"],
-            ["History Hour", "Wild Places", "Science Now", "Family Roots", "Independent Voices", "Evening Report", "How It Works", "The Great Outdoors"]
+        let listings: [(category: String, programs: [(title: String, minutes: Double)])] = [
+            ("News", [("Bay Area Today", 30), ("The Morning Report", 60), ("Local Stories", 30), ("News at Noon", 60), ("Around the Bay", 30), ("Afternoon Update", 60)]),
+            ("Lifestyle", [("City Life", 30), ("In the Kitchen", 30), ("Coast to Coast", 60), ("Bay Area Living", 30), ("The Interview", 60), ("On the Record", 60)]),
+            ("Drama", [("Second Chances", 30), ("Harbor Lights", 60), ("Harbor Lights", 60), ("The Long Way Home", 90)]),
+            ("Sports", [("Pregame", 30), ("Saturday Soccer", 120), ("Scoreboard", 30), ("Game Recap", 60)]),
+            ("Documentary", [("History Hour", 30), ("Wild Places", 60), ("Science Now", 30), ("Family Roots", 60), ("How It Works", 30), ("The Great Outdoors", 60)]),
+            ("Game show", [("Quick Thinking", 30), ("Beat the Clock", 30), ("Name That Place", 30), ("Quick Thinking", 30), ("The Big Question", 60), ("Beat the Clock", 60)]),
+            ("Talk", [("Good Neighbors", 30), ("The Daily Conversation", 60), ("Ask the Doctor", 60), ("Money Matters", 30), ("Good Neighbors", 60)]),
+            ("Movies", [("Movie Preview", 30), ("The Last Train West", 120), ("Moonlight Over Monterey", 120)])
         ]
         let stations = channels.enumerated().map { index, channel in
-            let names = titles[index == 4 ? 2 : index % 2]
-            let programs = names.enumerated().map { slot, title in
-                GuideProgram(channelID: channel.id, start: base.addingTimeInterval(Double(slot) * 1800),
-                             end: base.addingTimeInterval(Double(slot + 1) * 1800), title: title,
-                             episodeTitle: slot % 2 == 0 ? "Sample episode" : nil,
-                             synopsis: "Sample listing. Connect your HDHomeRun to see real programs and station logos.",
-                             categories: index == 4 ? ["Documentary"] : index % 2 == 1 ? ["Lifestyle"] : ["News"])
+            let listing = listings[index % listings.count]
+            var start = base
+            let programs = listing.programs.enumerated().map { slot, entry in
+                defer { start += entry.minutes * 60 }
+                let picture = pictures.appendingPathComponent("\(channel.number).jpg")
+                return GuideProgram(channelID: channel.id, start: start, end: start + entry.minutes * 60, title: entry.title,
+                                    synopsis: "Sample listing. Connect your HDHomeRun to see real programs and station logos.",
+                                    artworkURL: slot == 1 && FileManager.default.fileExists(atPath: picture.path) ? picture : nil,
+                                    categories: [listing.category])
             }
             return GuideChannel(id: channel.id, number: channel.number, names: [channel.name], programs: programs)
         }

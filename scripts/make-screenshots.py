@@ -25,18 +25,22 @@ samples, raw = WORK / "samples", WORK / "raw"
 shutil.rmtree(WORK, ignore_errors=True)
 samples.mkdir(parents=True)
 quiet = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
+encoders = []
 for channel, still in STILLS.items():
-    subprocess.run(quiet + ["-loop", "1", "-framerate", "30", "-i", str(ROOT / "docs" / "stills" / still),
-                            "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "90",
+    shutil.copyfile(ROOT / "docs" / "stills" / still, samples / f"{channel}.jpg")   # the program's artwork
+    encoders.append(subprocess.Popen(quiet + ["-loop", "1", "-framerate", "30", "-i", str(ROOT / "docs" / "stills" / still),
+                            "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "60",
                             "-vf", "scale=1920:1080", "-pix_fmt", "yuv420p", "-c:v", "mpeg2video", "-b:v", "8M",
-                            "-c:a", "ac3", "-b:a", "192k", "-f", "mpegts", str(samples / f"{channel}.ts")], check=True)
+                            "-c:a", "ac3", "-b:a", "192k", "-f", "mpegts", str(samples / f"{channel}.ts")]))
+if any([encoder.wait() for encoder in encoders]):
+    sys.exit("ffmpeg could not make the sample videos.")
 
 subprocess.run([str(APP), "--screenshots", str(raw), "--sample", str(samples)], check=True,
                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 output = ROOT / "docs" / "screenshots"
 output.mkdir(parents=True, exist_ok=True)
-for name in ["player", "signal", "guide"]:
+for name in ["on-now", "player", "signal", "guide"]:
     subprocess.run(quiet + ["-i", str(raw / f"{name}.png"), "-vf", "scale=1600:-1:flags=lanczos", str(output / f"{name}.png")], check=True)
 shutil.copyfile(raw / "mini-player.png", output / "mini-player.png")
 print(f"Wrote {output}")
